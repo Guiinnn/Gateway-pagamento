@@ -1,0 +1,129 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AmploPay · Suporte</title><link rel="stylesheet" href="/styles.css"></head>
+<body><header class="topbar"><b>AmploPay <span class="badge">Simulador</span></b><nav><a href="/public/checkout.html">Checkout</a><a href="/public/producer.html">Produtor</a><a href="/public/support.html">Suporte</a><a href="/public/provider.html">Provedor</a></nav></header>
+<main class="container wide"><h1>Tela de suporte</h1><p class="muted">Linha do tempo completa: eventos, tentativas, lançamentos, divergências, reenvio. Busque por cobrança (<code>chg_...</code>) ou saque (<code>wth_...</code>).</p>
+<div class="card"><input id="q" placeholder="chg_... ou wth_..." style="flex:1"><button id="go">Buscar</button><button id="list" class="secondary">Listar</button></div>
+<div id="error" class="card" hidden></div>
+<section id="listbox" class="card"><h2>Cobranças</h2><div id="listdata">Carregando…</div><h2>Saques</h2><div id="wdlistdata">Carregando…</div></section>
+<section id="d" hidden><div class="card" id="sum"></div><div class="card"><h2>Divergências</h2><div id="div"></div></div><div class="card" id="whCard"><h2>Webhooks</h2><div id="wh"></div></div><div class="card"><h2>Lançamentos</h2><div id="led"></div></div><div class="card"><h2>Linha do tempo</h2><div id="tl" class="timeline"></div></div></section></main>
+<script>
+const $ = (id) => document.getElementById(id);
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
+
+async function getJSON(url, options) {
+  const res = await fetch(url, options);
+  const json = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, json };
+}
+
+async function listCharges() {
+  try {
+    const { json } = await getJSON('/charges');
+    const items = json.charges || [];
+    $('listdata').innerHTML = items.map((c) =>
+      `<div><a href="#" data-id="${esc(c.id)}"><code>${esc(c.id)}</code></a> <span class="badge">${esc(c.status)}</span> <span class="muted">${esc(c.amount_cents)}c ${esc(c.method)}</span></div>`
+    ).join('') || '<span class="muted">Nenhuma cobrança.</span>';
+  } catch (err) {
+    $('listdata').innerHTML = `<span class="muted">Falha ao carregar cobranças: ${esc(err.message)}</span>`;
+  }
+}
+
+async function listWithdrawals() {
+  try {
+    const { json } = await getJSON('/withdrawals');
+    const items = json.withdrawals || [];
+    $('wdlistdata').innerHTML = items.map((w) =>
+      `<div><a href="#" data-id="${esc(w.id)}"><code>${esc(w.id)}</code></a> <span class="badge">${esc(w.status)}</span> <span class="muted">${esc(w.amount_cents)}c ${esc(w.provider_status || '—')}</span></div>`
+    ).join('') || '<span class="muted">Nenhum saque.</span>';
+  } catch (err) {
+    $('wdlistdata').innerHTML = `<span class="muted">Falha ao carregar saques: ${esc(err.message)}</span>`;
+  }
+}
+
+async function list() {
+  await Promise.all([listCharges(), listWithdrawals()]);
+}
+
+function renderCharge(j) {
+  const c = j.charge;
+  $('whCard').hidden = false;
+  $('sum').innerHTML = `<h2>${esc(c.id)} <span class="badge">${esc(c.status)}</span></h2><p><b>Idempotency-Key:</b> <code>${esc(c.idempotency_key)}</code></p><p><b>Valor:</b> ${esc(c.amount_cents)}c · ${esc(c.method)}</p><p><b>Provedor:</b> ${esc(c.provider_ref || '—')} (${esc(c.provider_status || j.provider?.status || '—')})</p><p><b>Erro:</b> ${esc(c.error_message || '—')}</p>` + (j.is_uncertain ? `<button onclick="recon('${esc(c.id)}')">UNKNOWN: consultar provedor e resolver</button>` : '');
+  $('div').innerHTML = (j.divergences || []).map((d) => `<div>⚠ ${esc(d.type)}: ${esc(d.message)}</div>`).join('') || 'Sem divergências.';
+  $('wh').innerHTML = (j.webhooks || []).map((w) => `<div class="webhook"><b>${esc(w.event_type)}</b> ${esc(w.status)} ${esc(w.attempt_count)}/${esc(w.max_attempts)}<br><small>${esc(w.target_url)}<br>X-Signature=${esc((w.signature || '').slice(0, 16))}…</small>${(w.attempts || []).map((a) => `<div class="muted">#${esc(a.attempt_number)} HTTP ${esc(a.http_status ?? '—')} ${esc(a.outcome)} ${esc(a.redirect_location || '')}</div>`).join('')}<button class="secondary" onclick="resend('${esc(w.id)}','${esc(c.id)}')">Reenviar manualmente</button></div>`).join('') || 'Nenhum webhook.';
+  $('led').innerHTML = (j.ledger || []).map((l) => `<div>${esc(l.type)} ${esc(l.amount_cents)}c ${esc(l.status)} ${esc(l.memo || '')}</div>`).join('') || 'Sem lançamentos.';
+  $('tl').innerHTML = (j.timeline || []).map((t) => `<div class="tl"><b>${esc(t.event_type)}</b> <span class="muted">${esc(t.created_at)}</span><div>${esc(t.summary || '')}</div></div>`).join('') || 'Sem eventos.';
+}
+
+function renderWithdrawal(j) {
+  const w = j.withdrawal;
+  $('whCard').hidden = true;
+  $('wh').innerHTML = '';
+  $('sum').innerHTML = `<h2>${esc(w.id)} <span class="badge">${esc(w.status)}</span></h2><p><b>Tipo:</b> Saque</p><p><b>Valor:</b> ${esc(w.amount_cents)}c</p><p><b>Status do provedor:</b> ${esc(w.provider_status || '—')}</p><p><b>Erro:</b> ${esc(w.error_message || '—')}</p>` + (j.is_uncertain ? `<button onclick="reconWithdrawal('${esc(w.id)}','COMPLETED')">Provedor: concluído</button><button class="secondary" onclick="reconWithdrawal('${esc(w.id)}','REFUSED')">Provedor: recusado</button>` : '');
+  $('div').innerHTML = (j.divergences || []).map((d) => `<div>⚠ ${esc(d.type)}: ${esc(d.message)}</div>`).join('') || 'Sem divergências.';
+  $('led').innerHTML = (j.ledger || []).map((l) => `<div>${esc(l.type)} ${esc(l.amount_cents)}c ${esc(l.status)} ${esc(l.memo || '')}</div>`).join('') || 'Sem lançamentos.';
+  $('tl').innerHTML = (j.timeline || []).map((t) => `<div class="tl"><b>${esc(t.event_type)}</b> <span class="muted">${esc(t.created_at)}</span><div>${esc(t.summary || '')}</div></div>`).join('') || 'Sem eventos.';
+}
+
+async function open(id) {
+  id = (id || '').trim();
+  $('error').hidden = true;
+  if (!id) return;
+
+  try {
+    const { ok, status, json } = await getJSON('/support/' + encodeURIComponent(id));
+    if (!ok || (!json.charge && !json.withdrawal)) {
+      $('d').hidden = true;
+      $('error').hidden = false;
+      $('error').textContent = json?.error?.message || `Registro não encontrado (HTTP ${status}).`;
+      return;
+    }
+    $('d').hidden = false;
+    if (json.withdrawal) renderWithdrawal(json); else renderCharge(json);
+  } catch (err) {
+    $('d').hidden = true;
+    $('error').hidden = false;
+    $('error').textContent = 'Falha ao consultar: ' + err.message;
+  }
+}
+
+async function recon(id) {
+  await fetch('/charges/' + encodeURIComponent(id) + '/reconcile', { method: 'POST' });
+  open(id);
+}
+
+async function resend(id, cid) {
+  await fetch('/webhooks/deliveries/' + encodeURIComponent(id) + '/resend', { method: 'POST' });
+  open(cid);
+}
+
+async function reconWithdrawal(id, providerStatus) {
+  try {
+    await fetch('/withdrawals/' + encodeURIComponent(id) + '/reconcile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider_status: providerStatus })
+    });
+    await open(id);
+    list();
+  } catch (err) {
+    $('error').hidden = false;
+    $('error').textContent = 'Falha ao reconciliar saque: ' + err.message;
+  }
+}
+
+$('listbox').addEventListener('click', (e) => {
+  const link = e.target.closest('a[data-id]');
+  if (link) { e.preventDefault(); open(link.dataset.id); }
+});
+
+$('go').onclick = () => open($('q').value.trim());
+$('list').onclick = list;
+
+const p = new URLSearchParams(location.search);
+list();
+if (p.get('id')) { $('q').value = p.get('id'); open(p.get('id')); }
+</script></body></html>

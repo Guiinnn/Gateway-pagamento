@@ -1,0 +1,38 @@
+{
+  "name": "paymentgateway",
+  "version": "1.0.0",
+  "description": "Simulador local de payment gateway AmploPay (desafio, dados fictícios) com Node.js + Express + node:sqlite.",
+  "main": "src/server.js",
+  "scripts": {
+    "test": "node --test",
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amplopaydevelop/paymentgateway.git"
+  },
+  "keywords": [
+    "payment-gateway",
+    "amplopay",
+    "node-sqlite",
+    "webhooks",
+    "hmac"
+  ],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "bugs": {
+    "url": "https://github.com/amplopaydevelop/paymentgateway/issues"
+  },
+  "homepage": "https://github.com/amplopaydevelop/paymentgateway#readme",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "zod": "^4.6.7"
+  }
+}

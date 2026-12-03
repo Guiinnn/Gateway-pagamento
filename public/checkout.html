@@ -1,0 +1,15 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AmploPay · Checkout</title><link rel="stylesheet" href="/styles.css"></head>
+<body><header class="topbar"><b>AmploPay <span class="badge">Simulador</span></b><nav><a href="/public/checkout.html">Checkout</a><a href="/public/producer.html">Produtor</a><a href="/public/support.html">Suporte</a><a href="/public/provider.html">Provedor</a></nav></header>
+<main class="container"><h1>Checkout</h1><p class="muted">Cobrança fictícia — nada real. Valor em centavos inteiros.</p>
+<form id="f" class="card">
+<label>Valor (R$)<input type="text" name="amount" inputmode="decimal" placeholder="150,00" autocomplete="off" required></label>
+<label>Descrição<input name="description" maxlength="200" placeholder="Curso X" autocomplete="off"><span class="char-count" id="description-count">0/200</span></label>
+<label>Método de Pagamento<select name="method" required><option value="pix">Pix</option><option value="card">Cartão</option></select></label>
+<label>Nome<input name="name" placeholder="João da Silva" autocomplete="name" required minlength="1" pattern="[A-Za-zÀ-ÖØ-öø-ÿ\u00C0-\u024F\s]+"></label>
+<label>E-mail<input name="email" type="email" placeholder="seuemail@gmail.com" autocomplete="email" required pattern="^[^\s@]+@[^\s@]+\.com$"></label>
+<label>Documento Fictício<select name="document_type" id="document_type" required><option value="CPF">CPF</option><option value="CNPJ">CNPJ</option><option value="CNH">CNH</option></select></label>
+<label>Documento<input name="document" id="document" placeholder="000.000.000-00" autocomplete="off" required></label>
+<label>Simulação<select name="action"><option value="pay_pix">Pix aprovado</option><option value="approve_card">Cartão aprovado</option><option value="decline_card">Cartão recusado</option><option value="delay">Atraso</option><option value="timeout">Timeout</option><option value="error500">Erro 500</option><option value="pay_pix_silent">Pix silencioso (Caso A)</option></select></label>
+<button type="submit">Criar cobrança e simular</button></form>
+<section id="result" class="card" hidden></section></main>
+<script src="/checkout.js"></script></body></html>

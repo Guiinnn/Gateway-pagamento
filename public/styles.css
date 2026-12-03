@@ -1,0 +1,12 @@
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f1f5f9;color:#0f172a}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;background:#0f172a;color:#fff;padding:.8rem 1.2rem}
+.topbar a{color:#cbd5e1;margin-left:.8rem;text-decoration:none}.badge{background:#334155;border-radius:99px;padding:.1rem .5rem;font-size:.72rem}
+.container{max-width:880px;margin:1.2rem auto;padding:0 1rem}.wide{max-width:1180px}.card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:1rem;margin:1rem 0}
+label{display:block;margin:.5rem 0;font-size:.9rem}input,select,button{font:inherit}input,select{width:100%;padding:.5rem;border:1px solid #e2e8f0;border-radius:8px;margin-top:.25rem}
+::placeholder{color:#94a3b8;opacity:1;font-style:italic}
+input:focus::placeholder{color:#cbd5e1}
+.char-count{display:block;text-align:right;font-size:.78rem;color:#94a3b8;margin-top:.15rem}
+button,.button{display:inline-block;background:#4f46e5;color:#fff;border:0;border-radius:8px;padding:.5rem .9rem;cursor:pointer;margin:.4rem .3rem .4rem 0;text-decoration:none}.secondary{background:#e2e8f0;color:#0f172a}
+.muted{color:#64748b;font-size:.85rem}code{background:#f1f5f9;padding:.1rem .3rem;border-radius:4px;word-break:break-all}
+.timeline .tl{border-left:2px solid #cbd5e1;padding:.4rem .8rem;margin:.5rem 0}.webhook{border:1px solid #e2e8f0;border-radius:8px;padding:.6rem;margin:.5rem 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}@media(max-width:768px){.grid{grid-template-columns:1fr}}

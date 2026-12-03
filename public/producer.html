@@ -1,0 +1,314 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AmploPay · Painel do produtor</title><link rel="stylesheet" href="/styles.css">
+<style>
+#wResult{margin-top:.7rem;border-top:1px solid #e2e8f0;padding-top:.6rem}
+.result-pre{white-space:pre-wrap;word-break:break-word;margin:.4rem 0 0;max-height:16rem;overflow:auto;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:.5rem}
+.err{color:#b91c1c}
+.status{display:inline-block;border-radius:99px;padding:.05rem .5rem;font-size:.72rem;background:#e2e8f0;color:#0f172a;margin-left:.25rem}
+.status-PAID,.status-COMPLETED{background:#dcfce7;color:#166534}
+.status-PENDING,.status-PROCESSING{background:#fef9c3;color:#854d0e}
+.status-DECLINED,.status-REFUSED,.status-FAILED{background:#fee2e2;color:#991b1b}
+.status-UNKNOWN{background:#e0e7ff;color:#3730a3}
+.balances{display:flex;gap:.7rem;flex-wrap:wrap;margin:.4rem 0}
+.balances .box{flex:1;min-width:8rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:.5rem .7rem}
+.balances .label{display:block;font-size:.78rem;color:#64748b}
+.balances .value{font-size:1.15rem;font-weight:600;font-variant-numeric:tabular-nums}
+.money{font-variant-numeric:tabular-nums}
+.sale{display:grid;grid-template-columns:1fr 1fr;gap:.15rem .8rem;border:1px solid #e2e8f0;border-radius:8px;padding:.5rem .7rem;margin:.45rem 0}
+.sale .id{grid-column:1 / -1}
+.wd{border:1px solid #e2e8f0;border-radius:8px;padding:.5rem .7rem;margin:.45rem 0}
+.wd .actions{margin-top:.35rem}
+</style>
+</head>
+<body><header class="topbar"><b>AmploPay</b><nav><a href="/public/checkout.html">Checkout</a><a href="/public/producer.html">Produtor</a><a href="/public/support.html">Suporte</a><a href="/public/provider.html">Provedor</a></nav></header>
+<main class="container wide"><h1>Painel do produtor</h1>
+<div class="grid">
+
+<section class="card">
+  <h2>Saldo</h2>
+  <div id="bal" class="balances"><span class="muted">Carregando…</span></div>
+  <button id="refreshBalance" class="secondary" type="button">Atualizar</button>
+  <h3>Ledger</h3>
+  <div id="led"></div>
+</section>
+
+<section class="card">
+  <h2>Vendas pagas</h2>
+  <p class="muted">Somente cobranças <code>PAID</code>. Valor bruto, taxa e líquido vêm dos lançamentos <code>CREDIT_SALE</code> e <code>FEE</code> do ledger.</p>
+  <div id="sales"><span class="muted">Carregando…</span></div>
+</section>
+
+<section class="card">
+  <h2>Saque</h2>
+  <form id="wForm">
+    <label>Valor (R$)
+      <input id="wAmount" inputmode="decimal" placeholder="19,70" autocomplete="off">
+    </label>
+    <label>Resultado do provedor (simulação)
+      <select id="wAction">
+        <option value="ok">ok — conclui o saque</option>
+        <option value="refuse">refuse — recusa e devolve o saldo</option>
+        <option value="timeout">timeout — fica UNKNOWN com o valor reservado</option>
+      </select>
+    </label>
+    <p class="muted">Idempotency-Key: <code id="wKey">—</code></p>
+    <button id="wSubmit" type="submit">Pedir saque</button>
+    <button id="wReplay" type="button" class="secondary" disabled>Reenviar com a mesma chave</button>
+  </form>
+  <div id="wResult" hidden></div>
+</section>
+
+<section class="card">
+  <h2>Saques</h2>
+  <p class="muted">Um saque <code>UNKNOWN</code> mantém o valor reservado e não devolve o saldo até ser reconciliado com o provedor.</p>
+  <div id="wList"><span class="muted">Carregando…</span></div>
+  <button id="refreshWithdrawals" class="secondary" type="button">Atualizar saques</button>
+</section>
+
+<section class="card">
+  <h2>Cobranças</h2>
+  <div id="charges"></div>
+</section>
+
+<section class="card">
+  <h2>Webhooks recebidos no receptor (:4000) / deliveries</h2>
+  <div id="wh"></div>
+  <button id="refreshWebhooks" class="secondary" type="button">Atualizar</button>
+</section>
+
+</div></main>
+<script>
+const $ = (id) => document.getElementById(id);
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
+
+// Centavos inteiros -> "R$ 1.234,56" só com manipulação de string (sem float).
+function formatCents(cents) {
+  let raw = String(cents ?? 0);
+  if (!/^[+-]?\d+$/.test(raw)) raw = '0';
+  const negative = raw.startsWith('-');
+  if (negative) raw = raw.slice(1);
+  raw = raw.replace(/^0+(?=\d)/, '').padStart(3, '0');
+  const intPart = raw.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const fracPart = raw.slice(-2);
+  return (negative ? '-' : '') + 'R$ ' + intPart + ',' + fracPart;
+}
+
+// Reais digitados -> centavos inteiros, só com string (sem parseFloat / *100).
+function parseAmountToCents(text) {
+  const raw = String(text ?? '').trim();
+  if (!raw) return { error: 'Informe um valor para o saque.' };
+  if (!/^\d+(?:[.,]\d{1,2})?$/.test(raw)) {
+    return { error: 'Valor inválido. Use apenas números, com até 2 casas decimais (ex.: 19,70).' };
+  }
+  const [intPart, fracPart = ''] = raw.split(/[.,]/);
+  const frac = (fracPart + '00').slice(0, 2);
+  const digits = (intPart + frac).replace(/^0+(?=\d)/, '');
+  const cents = Number(digits);
+  if (!Number.isSafeInteger(cents) || cents <= 0) return { error: 'O valor deve ser maior que zero.' };
+  return { cents };
+}
+
+function formatDate(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? String(iso || '—') : d.toLocaleString('pt-BR');
+}
+
+function statusBadge(status) {
+  const label = String(status ?? '—');
+  const cls = label.replace(/[^A-Za-z_]/g, '');
+  return `<span class="status status-${esc(cls)}">${esc(label)}</span>`;
+}
+
+async function getJSON(url, options) {
+  const res = await fetch(url, options);
+  const json = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, json };
+}
+
+function newIdempotencyKey() {
+  if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  window.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+let ledgerEntries = [];
+let lastRequest = null;
+
+async function loadBalance() {
+  const { ok, json } = await getJSON('/balance');
+  if (!ok) throw new Error('falha ao carregar saldo');
+  $('bal').innerHTML =
+    '<div class="box"><span class="label">Disponível</span><span class="value">' + esc(formatCents(json.available_cents)) + '</span></div>' +
+    '<div class="box"><span class="label">A liberar</span><span class="value">' + esc(formatCents(json.pending_release_cents)) + '</span></div>' +
+    '<div class="box"><span class="label">Total</span><span class="value">' + esc(formatCents(json.total_cents)) + '</span></div>';
+}
+
+async function loadLedgerAndSales() {
+  const [led, charges] = await Promise.all([getJSON('/ledger'), getJSON('/charges')]);
+  ledgerEntries = led.json.ledger || [];
+
+  const byCharge = new Map();
+  for (const entry of ledgerEntries) {
+    if (!entry.charge_id) continue;
+    const current = byCharge.get(entry.charge_id) || {};
+    if (entry.type === 'CREDIT_SALE') current.gross = entry.amount_cents;
+    if (entry.type === 'FEE') current.fee = entry.amount_cents;
+    byCharge.set(entry.charge_id, current);
+  }
+
+  const paid = (charges.json.charges || []).filter((c) => c.status === 'PAID');
+  $('sales').innerHTML = paid.map((c) => {
+    const money = byCharge.get(c.id) || {};
+    const gross = Number.isInteger(money.gross) ? money.gross : null;
+    const fee = Number.isInteger(money.fee) ? money.fee : null;
+    const net = gross !== null && fee !== null ? gross + fee : null;
+    return '<div class="sale">' +
+      '<div class="id"><b>' + esc(c.id) + '</b> ' + statusBadge(c.status) + '</div>' +
+      '<div class="muted">' + esc(c.method) + ' · ' + esc(formatDate(c.created_at)) + '</div>' +
+      '<div>Bruto: <span class="money">' + esc(gross !== null ? formatCents(gross) : '—') + '</span></div>' +
+      '<div>Taxa: <span class="money">' + esc(fee !== null ? formatCents(fee) : '—') + '</span></div>' +
+      '<div>Líquido: <span class="money">' + esc(net !== null ? formatCents(net) : '—') + '</span></div>' +
+      '</div>';
+  }).join('') || '<span class="muted">Nenhuma venda paga ainda.</span>';
+
+  $('led').innerHTML = ledgerEntries.map((x) =>
+    '<div>' + esc(x.type) + ' <span class="money">' + esc(formatCents(x.amount_cents)) + '</span> ' +
+    esc(x.status) + (x.memo ? ' · ' + esc(x.memo) : '') + '</div>'
+  ).join('') || 'Sem lançamentos';
+}
+
+async function loadWithdrawals() {
+  const { ok, json } = await getJSON('/withdrawals');
+  if (!ok) throw new Error('falha ao carregar saques');
+  const items = json.withdrawals || [];
+  $('wList').innerHTML = items.map((w) => {
+    const unknown = String(w.status) === 'UNKNOWN';
+    return '<div class="wd">' +
+      '<div><b>' + esc(w.id) + '</b> ' + statusBadge(w.status) + '</div>' +
+      '<div>Valor: <span class="money">' + esc(formatCents(w.amount_cents)) + '</span> ' +
+      '<span class="muted">· provedor: ' + esc(w.provider_status || '—') + ' · ' + esc(formatDate(w.created_at)) + '</span></div>' +
+      (w.error_message ? '<div class="muted">Erro: ' + esc(w.error_message) + '</div>' : '') +
+      '<div class="actions"><a class="button secondary" href="/public/support.html?id=' + encodeURIComponent(w.id) + '">Ver no suporte</a>' +
+      (unknown
+        ? '<button type="button" data-recon="COMPLETED" data-id="' + esc(w.id) + '">Provedor: concluído</button>' +
+          '<button type="button" class="secondary" data-recon="REFUSED" data-id="' + esc(w.id) + '">Provedor: recusado</button>'
+        : '') +
+      '</div></div>';
+  }).join('') || '<span class="muted">Nenhum saque ainda.</span>';
+}
+
+async function loadCharges() {
+  const { json } = await getJSON('/charges');
+  $('charges').innerHTML = (json.charges || []).map((x) =>
+    '<div><a href="/public/support.html?id=' + encodeURIComponent(x.id) + '">' + esc(x.id) + '</a> ' +
+    statusBadge(x.status) + ' <span class="money">' + esc(formatCents(x.amount_cents)) + '</span> ' +
+    '<span class="muted">' + esc(x.method) + '</span></div>'
+  ).join('') || 'Nenhuma';
+}
+
+async function loadWebhooks() {
+  const { json } = await getJSON('/webhooks/deliveries');
+  $('wh').innerHTML = (json.deliveries || []).map((d) =>
+    '<div><b>' + esc(d.event_type) + '</b> ' + esc(d.status) + ' ' +
+    esc(d.attempt_count) + '/' + esc(d.max_attempts) + ' <code>' + esc(d.event_id) + '</code></div>'
+  ).join('') || 'Nenhum';
+}
+
+async function refreshAll() {
+  try { await loadBalance(); } catch (_) {}
+  await Promise.allSettled([loadLedgerAndSales(), loadWithdrawals(), loadCharges(), loadWebhooks()]);
+}
+
+function setWithdrawalBusy(busy) {
+  $('wSubmit').disabled = busy;
+  $('wReplay').disabled = busy || !lastRequest;
+  document.querySelectorAll('#wList button[data-recon]').forEach((btn) => { btn.disabled = busy; });
+}
+
+function showResult(title, result) {
+  const box = $('wResult');
+  box.hidden = false;
+  const replayed = result.json && result.json.replayed === true ? ' <span class="badge">replayed: true</span>' : '';
+  const apiError = result.json && result.json.error
+    ? '<p class="err"><b>' + esc(result.json.error.code || 'ERRO') + '</b>: ' + esc(result.json.error.message || '') + '</p>'
+    : '';
+  const body = result.networkError
+    ? '<p class="err">' + esc(result.networkError) + '</p>'
+    : '<p><b>HTTP ' + esc(result.status) + '</b>' + replayed + '</p>' + apiError +
+      '<pre class="result-pre">' + esc(JSON.stringify(result.json, null, 2)) + '</pre>';
+  box.innerHTML = '<h3>' + esc(title) + '</h3>' + body;
+}
+
+async function sendWithdrawal(title, key, body) {
+  setWithdrawalBusy(true);
+  try {
+    const res = await fetch('/withdrawals', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+      body: JSON.stringify(body)
+    });
+    const json = await res.json().catch(() => ({}));
+    showResult(title, { status: res.status, json });
+  } catch (err) {
+    showResult(title, { status: '—', json: null, networkError: 'Falha de rede: ' + err.message });
+  } finally {
+    setWithdrawalBusy(false);
+    await refreshAll();
+  }
+}
+
+async function submitWithdrawal() {
+  const parsed = parseAmountToCents($('wAmount').value);
+  if (parsed.error) {
+    showResult('Resultado do pedido', { status: '—', json: { error: { code: 'VALIDATION_ERROR', message: parsed.error } } });
+    return;
+  }
+  const key = newIdempotencyKey();
+  const body = { amount_cents: parsed.cents, currency: 'BRL', provider_action: $('wAction').value };
+  lastRequest = { key, body };
+  $('wKey').textContent = key;
+  await sendWithdrawal('Resultado do pedido', key, body);
+}
+
+async function replayWithdrawal() {
+  if (!lastRequest) return;
+  await sendWithdrawal('Resultado do reenvio (mesma chave)', lastRequest.key, lastRequest.body);
+}
+
+$('wForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  submitWithdrawal();
+});
+$('wReplay').addEventListener('click', replayWithdrawal);
+$('refreshBalance').addEventListener('click', refreshAll);
+$('refreshWithdrawals').addEventListener('click', loadWithdrawals);
+$('refreshWebhooks').addEventListener('click', loadWebhooks);
+
+$('wList').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-recon]');
+  if (!btn) return;
+  const id = btn.dataset.id;
+  const providerStatus = btn.dataset.recon;
+  document.querySelectorAll('#wList button[data-recon]').forEach((b) => { b.disabled = true; });
+  try {
+    const res = await fetch('/withdrawals/' + encodeURIComponent(id) + '/reconcile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider_status: providerStatus })
+    });
+    const json = await res.json().catch(() => ({}));
+    showResult('Reconciliação do saque', { status: res.status, json });
+  } catch (err) {
+    showResult('Reconciliação do saque', { status: '—', json: null, networkError: 'Falha de rede: ' + err.message });
+  } finally {
+    await refreshAll();
+  }
+});
+
+refreshAll();
+</script></body></html>
