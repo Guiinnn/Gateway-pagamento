@@ -1,10 +1,70 @@
-<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AmploPay · Suporte</title><link rel="stylesheet" href="/styles.css"></head>
-<body><header class="topbar"><b>AmploPay <span class="badge">Simulador</span></b><nav><a href="/public/checkout.html">Checkout</a><a href="/public/producer.html">Produtor</a><a href="/public/support.html">Suporte</a><a href="/public/provider.html">Provedor</a></nav></header>
-<main class="container wide"><h1>Tela de suporte</h1><p class="muted">Linha do tempo completa: eventos, tentativas, lançamentos, divergências, reenvio. Busque por cobrança (<code>chg_...</code>) ou saque (<code>wth_...</code>).</p>
-<div class="card"><input id="q" placeholder="chg_... ou wth_..." style="flex:1"><button id="go">Buscar</button><button id="list" class="secondary">Listar</button></div>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AmploPay · Suporte</title>
+<link rel="stylesheet" href="/styles.css">
+<style>
+.support-lists{display:grid;grid-template-columns:1fr;gap:1rem}
+.filters{display:flex;flex-wrap:wrap;gap:.8rem;align-items:end;margin:.5rem 0 1rem}
+.filters label{flex:1 1 12rem;margin:0}
+.filters select{width:100%}
+.attention-list{display:flex;flex-direction:column;gap:.5rem;margin-top:.5rem}
+.attention-item{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;border:1px solid #e2e8f0;border-radius:8px;padding:.55rem .7rem;background:#fffbeb}
+.attention-item .grow{flex:1 1 12rem}
+.ver-mais{margin-top:.5rem}
+</style>
+</head>
+<body>
+<header class="topbar"><b>AmploPay <span class="badge">Simulador</span></b><nav><a href="/public/checkout.html">Checkout</a><a href="/public/producer.html">Vendedor</a><a href="/public/support.html">Suporte</a><a href="/public/provider.html">Provedor</a></nav></header>
+<main class="container wide">
+<h1>Tela de suporte</h1>
+<p class="muted">Linha do tempo completa: eventos, tentativas, lançamentos, divergências, reenvio. Busque por cobrança (<code>chg_...</code>) ou saque (<code>wth_...</code>).</p>
+
+<div class="card"><input id="q" placeholder="ID completo ou final do ID (ex.: chg_… ou 1399429b)" style="flex:1"><button id="go">Buscar</button><button id="list" class="secondary">Listar</button></div>
 <div id="error" class="card" hidden></div>
-<section id="listbox" class="card"><h2>Cobranças</h2><div id="listdata">Carregando…</div><h2>Saques</h2><div id="wdlistdata">Carregando…</div></section>
-<section id="d" hidden><div class="card" id="sum"></div><div class="card"><h2>Divergências</h2><div id="div"></div></div><div class="card" id="whCard"><h2>Webhooks</h2><div id="wh"></div></div><div class="card"><h2>Lançamentos</h2><div id="led"></div></div><div class="card"><h2>Linha do tempo</h2><div id="tl" class="timeline"></div></div></section></main>
+<div id="multiple" class="card" hidden></div>
+
+<section id="attention" class="card" aria-label="Precisam de atenção">
+  <h2>Precisam de atenção</h2>
+  <div id="attentionData" class="attention-list"><p class="muted">Carregando…</p></div>
+</section>
+
+<div class="filters card" aria-label="Filtros">
+  <label>Tipo
+    <select id="filterType">
+      <option value="all">Todos</option>
+      <option value="charge">Cobranças</option>
+      <option value="withdrawal">Saques</option>
+    </select>
+  </label>
+  <label>Status
+    <select id="filterStatus"><option value="all">Todos</option></select>
+  </label>
+</div>
+
+<section id="listbox" class="card">
+  <div id="chargesSection">
+    <h2>Cobranças</h2>
+    <div id="listdata">Carregando…</div>
+    <button id="moreCharges" class="secondary ver-mais" type="button" hidden>Ver mais</button>
+  </div>
+  <div id="withdrawalsSection">
+    <h2>Saques</h2>
+    <div id="wdlistdata">Carregando…</div>
+    <button id="moreWithdrawals" class="secondary ver-mais" type="button" hidden>Ver mais</button>
+  </div>
+</section>
+
+<section id="d" hidden>
+  <div class="card" id="sum"></div>
+  <div class="card"><h2>Divergências</h2><div id="div"></div></div>
+  <div class="card" id="whCard"><h2>Webhooks</h2><div id="wh"></div></div>
+  <div class="card"><h2>Lançamentos</h2><div id="led"></div></div>
+  <div class="card"><h2>Linha do tempo</h2><div id="tl" class="timeline"></div></div>
+</section>
+</main>
 <script>
 const $ = (id) => document.getElementById(id);
 
@@ -14,101 +74,483 @@ function esc(value) {
   }[ch]));
 }
 
+// Centavos inteiros -> "R$ 1.234,56" só com manipulação de string (sem float).
+function formatCents(cents) {
+  let raw = String(cents ?? 0);
+  if (!/^[+-]?\d+$/.test(raw)) raw = '0';
+  const negative = raw.startsWith('-');
+  if (negative) raw = raw.slice(1);
+  if (raw.startsWith('+')) raw = raw.slice(1);
+  raw = raw.replace(/^0+(?=\d)/, '').padStart(3, '0');
+  const intPart = raw.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const fracPart = raw.slice(-2);
+  return (negative ? '-' : '') + 'R$ ' + intPart + ',' + fracPart;
+}
+
+// Valor com sinal: + positivo, - negativo, sem float.
+function formatSignedCents(cents) {
+  const formatted = formatCents(cents);
+  if (formatted === 'R$ 0,00' || formatted === '-R$ 0,00') return 'R$ 0,00';
+  return formatted.startsWith('-') ? formatted : '+' + formatted;
+}
+
+function intOrNull(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+function formatDate(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? String(iso || '—') : d.toLocaleString('pt-BR');
+}
+
+function parseDate(iso) {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? t : null;
+}
+
+function timeAgo(iso) {
+  const t = parseDate(iso);
+  if (t === null) return '—';
+  const diff = Math.max(0, Date.now() - t);
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return 'agora';
+  if (min < 60) return 'há ' + min + ' min';
+  const h = Math.floor(min / 60);
+  if (h < 24) return 'há ' + h + ' h';
+  const d = Math.floor(h / 24);
+  return 'há ' + d + (d === 1 ? ' dia' : ' dias');
+}
+
+function statusBadge(status) {
+  const label = String(status ?? '—');
+  const cls = label.replace(/[^A-Za-z_]/g, '');
+  return `<span class="status status-${esc(cls)}">${esc(label)}</span>`;
+}
+
+const LEDGER_TYPE_LABELS = {
+  CREDIT_SALE: 'Venda',
+  FEE: 'Taxa',
+  WITHDRAWAL_RESERVE: 'Saque reservado',
+  WITHDRAWAL_RELEASED: 'Saque devolvido'
+};
+
+function typeLabel(type) {
+  const key = String(type ?? '');
+  return LEDGER_TYPE_LABELS[key] || (key || '—');
+}
+
+const SITUATION_LABELS = {
+  AVAILABLE: 'Disponível',
+  PENDING: 'A liberar',
+  POSTED: 'Lançado'
+};
+
+function situationBadge(status) {
+  const raw = String(status ?? '—');
+  const label = SITUATION_LABELS[raw] || raw;
+  const cls = raw.replace(/[^A-Za-z_]/g, '');
+  return `<span class="status status-${esc(cls)}">${esc(label)}</span>`;
+}
+
+function shortId(id, length = 8) {
+  const s = String(id ?? '');
+  return s.length <= length ? s : s.slice(-length);
+}
+
+function sortByCreatedDesc(a, b) {
+  const da = parseDate(a.created_at);
+  const db = parseDate(b.created_at);
+  if (da !== null && db !== null && da !== db) return db - da;
+  if (da !== null && db === null) return -1;
+  if (da === null && db !== null) return 1;
+  const ia = Number(a.id);
+  const ib = Number(b.id);
+  if (Number.isFinite(ia) && Number.isFinite(ib) && ia !== ib) return ib - ia;
+  return String(b.id ?? '').localeCompare(String(a.id ?? ''));
+}
+
+function sortLedgerDesc(a, b) {
+  const ia = Number(a.id);
+  const ib = Number(b.id);
+  if (Number.isFinite(ia) && Number.isFinite(ib) && ia !== ib) return ib - ia;
+  return sortByCreatedDesc(a, b);
+}
+
 async function getJSON(url, options) {
   const res = await fetch(url, options);
   const json = await res.json().catch(() => ({}));
   return { ok: res.ok, status: res.status, json };
 }
 
-async function listCharges() {
+let allCharges = [];
+let allWithdrawals = [];
+let chargeLimit = 20;
+let withdrawalLimit = 20;
+let listPromise = null;
+
+function copyButton(id) {
+  const full = String(id ?? '');
+  return `<button type="button" class="secondary copy" style="font-size:.72rem;padding:.05rem .35rem;margin-left:.25rem" data-copy="${esc(full)}" title="Copiar ID completo">Copiar</button>`;
+}
+
+async function copyId(id, btn) {
+  const full = String(id ?? '');
   try {
-    const { json } = await getJSON('/charges');
-    const items = json.charges || [];
-    $('listdata').innerHTML = items.map((c) =>
-      `<div><a href="#" data-id="${esc(c.id)}"><code>${esc(c.id)}</code></a> <span class="badge">${esc(c.status)}</span> <span class="muted">${esc(c.amount_cents)}c ${esc(c.method)}</span></div>`
-    ).join('') || '<span class="muted">Nenhuma cobrança.</span>';
-  } catch (err) {
-    $('listdata').innerHTML = `<span class="muted">Falha ao carregar cobranças: ${esc(err.message)}</span>`;
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') throw new Error('clipboard indisponível');
+    await navigator.clipboard.writeText(full);
+    setCopied(btn);
+  } catch (_) {
+    showCopiable(full, btn);
   }
+}
+
+function setCopied(btn) {
+  if (!btn) return;
+  const old = btn.textContent;
+  btn.textContent = 'Copiado';
+  setTimeout(() => { btn.textContent = old || 'Copiar'; }, 1500);
+}
+
+function showCopiable(id, btn) {
+  const parent = btn?.parentNode;
+  if (!parent) return;
+  parent.querySelector('.copy-fallback')?.remove();
+  const input = document.createElement('input');
+  input.readOnly = true;
+  input.value = id;
+  input.className = 'copy-fallback';
+  input.style.marginLeft = '.25rem';
+  input.style.width = 'auto';
+  input.style.fontSize = '.72rem';
+  input.style.padding = '.05rem .35rem';
+  input.setAttribute('aria-label', 'ID completo');
+  parent.appendChild(input);
+  input.focus();
+  try { input.select(); } catch (_) {}
+}
+
+function renderCharges(items) {
+  const box = $('listdata');
+  const more = $('moreCharges');
+  if (!items.length) { box.innerHTML = '<p class="muted">Nenhuma cobrança.</p>'; more.hidden = true; return; }
+  const visible = items.slice(0, chargeLimit);
+  box.innerHTML = '<div class="table-wrap"><table class="data-table"><thead><tr>' +
+    '<th>ID</th><th>Método</th><th>Valor</th><th>Status</th><th>Data/hora</th>' +
+    '</tr></thead><tbody>' + visible.map((c) => {
+      const id = String(c.id ?? '');
+      return `<tr data-id="${esc(id)}" title="Abrir ${esc(id)}">` +
+        `<td><a href="#" data-id="${esc(id)}" title="${esc(id)}">${esc(shortId(id, 8))}</a>${copyButton(id)}</td>` +
+        `<td>${esc(c.method || '—')}</td>` +
+        `<td class="money">${esc(formatCents(c.amount_cents))}</td>` +
+        `<td>${statusBadge(c.status)}</td>` +
+        `<td>${esc(formatDate(c.created_at))}</td>` +
+        `</tr>`;
+    }).join('') + '</tbody></table></div>';
+  more.hidden = items.length <= chargeLimit;
+  more.textContent = 'Ver mais';
+}
+
+function renderWithdrawals(items) {
+  const box = $('wdlistdata');
+  const more = $('moreWithdrawals');
+  if (!items.length) { box.innerHTML = '<p class="muted">Nenhum saque.</p>'; more.hidden = true; return; }
+  const visible = items.slice(0, withdrawalLimit);
+  box.innerHTML = '<div class="table-wrap"><table class="data-table"><thead><tr>' +
+    '<th>ID</th><th>Valor</th><th>Status</th><th>Status do provedor</th><th>Data</th>' +
+    '</tr></thead><tbody>' + visible.map((w) => {
+      const id = String(w.id ?? '');
+      return `<tr data-id="${esc(id)}" title="Abrir ${esc(id)}">` +
+        `<td><a href="#" data-id="${esc(id)}" title="${esc(id)}">${esc(shortId(id, 8))}</a>${copyButton(id)}</td>` +
+        `<td class="money">${esc(formatCents(w.amount_cents))}</td>` +
+        `<td>${statusBadge(w.status)}</td>` +
+        `<td>${esc(w.provider_status || '—')}</td>` +
+        `<td>${esc(formatDate(w.created_at))}</td>` +
+        `</tr>`;
+    }).join('') + '</tbody></table></div>';
+  more.hidden = items.length <= withdrawalLimit;
+  more.textContent = 'Ver mais';
+}
+
+function renderAttention() {
+  const now = Date.now();
+  const tenMin = 10 * 60 * 1000;
+  const items = [];
+
+  for (const c of allCharges) {
+    if (c.status === 'UNKNOWN') items.push({ type: 'Cobrança', id: c.id, amount_cents: c.amount_cents, status: c.status, created_at: c.created_at });
+    else if (c.status === 'PENDING') {
+      const t = parseDate(c.created_at);
+      if (t !== null && now - t > tenMin) items.push({ type: 'Cobrança', id: c.id, amount_cents: c.amount_cents, status: c.status, created_at: c.created_at });
+    }
+  }
+  for (const w of allWithdrawals) {
+    if (w.status === 'UNKNOWN') items.push({ type: 'Saque', id: w.id, amount_cents: w.amount_cents, status: w.status, created_at: w.created_at });
+  }
+  items.sort((a, b) => (parseDate(b.created_at) ?? 0) - (parseDate(a.created_at) ?? 0));
+
+  $('attentionData').innerHTML = items.length ? items.map((x) => {
+    const id = String(x.id ?? '');
+    return `<div class="attention-item" data-id="${esc(id)}">` +
+      `<span class="grow"><b>${esc(x.type)}</b> <code title="${esc(id)}">${esc(shortId(id, 8))}</code>${copyButton(id)} · <span class="money">${esc(formatCents(x.amount_cents))}</span> · ${statusBadge(x.status)} · ${esc(timeAgo(x.created_at))}</span>` +
+      `<button type="button" data-open="${esc(id)}">Abrir</button>` +
+      `</div>`;
+  }).join('') : '<p class="muted">Nada pendente de atenção.</p>';
+}
+
+function renderStatusOptions() {
+  const sel = $('filterStatus');
+  const current = sel.value || 'all';
+  const statuses = [...new Set([
+    ...allCharges.map((c) => String(c.status ?? '')).filter(Boolean),
+    ...allWithdrawals.map((w) => String(w.status ?? '')).filter(Boolean)
+  ])].sort();
+  sel.innerHTML = '<option value="all">Todos</option>' + statuses.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+  sel.value = statuses.includes(current) ? current : 'all';
+}
+
+function applyFilters() {
+  const type = $('filterType').value;
+  const status = $('filterStatus').value;
+
+  const charges = allCharges
+    .filter((c) => (type === 'all' || type === 'charge') && (status === 'all' || String(c.status) === status))
+    .sort(sortByCreatedDesc);
+  const withdrawals = allWithdrawals
+    .filter((w) => (type === 'all' || type === 'withdrawal') && (status === 'all' || String(w.status) === status))
+    .sort(sortByCreatedDesc);
+
+  $('chargesSection').hidden = type === 'withdrawal';
+  $('withdrawalsSection').hidden = type === 'charge';
+
+  renderCharges(charges);
+  renderWithdrawals(withdrawals);
+}
+
+async function listCharges() {
+  const { ok, json } = await getJSON('/charges');
+  if (!ok) throw new Error((json && json.error && json.error.message) || 'falha ao carregar cobranças');
+  allCharges = (json.charges || []).slice().sort(sortByCreatedDesc);
 }
 
 async function listWithdrawals() {
-  try {
-    const { json } = await getJSON('/withdrawals');
-    const items = json.withdrawals || [];
-    $('wdlistdata').innerHTML = items.map((w) =>
-      `<div><a href="#" data-id="${esc(w.id)}"><code>${esc(w.id)}</code></a> <span class="badge">${esc(w.status)}</span> <span class="muted">${esc(w.amount_cents)}c ${esc(w.provider_status || '—')}</span></div>`
-    ).join('') || '<span class="muted">Nenhum saque.</span>';
-  } catch (err) {
-    $('wdlistdata').innerHTML = `<span class="muted">Falha ao carregar saques: ${esc(err.message)}</span>`;
-  }
+  const { ok, json } = await getJSON('/withdrawals');
+  if (!ok) throw new Error((json && json.error && json.error.message) || 'falha ao carregar saques');
+  allWithdrawals = (json.withdrawals || []).slice().sort(sortByCreatedDesc);
 }
 
-async function list() {
-  await Promise.all([listCharges(), listWithdrawals()]);
+async function loadLists() {
+  $('error').hidden = true;
+  setListButtonsBusy(true);
+  listPromise = (async () => {
+    try {
+      await Promise.all([listCharges(), listWithdrawals()]);
+    } catch (err) {
+      $('error').hidden = false;
+      $('error').textContent = 'Falha ao carregar listas: ' + (err.message || 'erro desconhecido');
+    } finally {
+      chargeLimit = 20;
+      withdrawalLimit = 20;
+      renderStatusOptions();
+      applyFilters();
+      renderAttention();
+      setListButtonsBusy(false);
+    }
+  })();
+  return listPromise;
+}
+
+function setListButtonsBusy(on) {
+  $('go').disabled = on;
+  $('list').disabled = on;
+  $('list').textContent = on ? 'Buscando…' : 'Listar';
+}
+
+function renderLedger(entries, targetId) {
+  const rows = [...(entries || [])].sort(sortLedgerDesc);
+  if (!rows.length) { $(targetId).innerHTML = '<p class="muted">Sem lançamentos.</p>'; return; }
+  $(targetId).innerHTML = '<div class="table-wrap extrato"><table class="data-table"><thead><tr>' +
+    '<th>Data</th><th>Descrição</th><th>Valor</th><th>Situação</th><th>Referência</th>' +
+    '</tr></thead><tbody>' + rows.map((x) => {
+      const amount = intOrNull(x.amount_cents) ?? 0;
+      const negative = amount < 0;
+      const ref = x.charge_id || x.withdrawal_id || '';
+      const refCell = ref
+        ? `<a title="${esc(ref)}" href="/public/support.html?id=${encodeURIComponent(ref)}">${esc(shortId(ref, 6))}</a>${copyButton(ref)}`
+        : '—';
+      const memo = x.memo ? String(x.memo) : '';
+      return `<tr title="${esc(memo)}">` +
+        `<td>${esc(formatDate(x.created_at))}</td>` +
+        `<td>${esc(typeLabel(x.type))}</td>` +
+        `<td class="money ${negative ? 'money-neg' : 'money-pos'}">${esc(formatSignedCents(amount))}</td>` +
+        `<td>${situationBadge(x.status)}</td>` +
+        `<td class="ref-short">${refCell}</td>` +
+        `</tr>`;
+    }).join('') + '</tbody></table></div>';
+}
+
+function renderTimeline(entries, targetId) {
+  $(targetId).innerHTML = (entries || []).map((t) =>
+    `<div class="tl"><b>${esc(t.event_type)}</b> <span class="muted">${esc(formatDate(t.created_at))}</span><div>${esc(t.summary || '')}</div></div>`
+  ).join('') || 'Sem eventos.';
 }
 
 function renderCharge(j) {
   const c = j.charge;
   $('whCard').hidden = false;
-  $('sum').innerHTML = `<h2>${esc(c.id)} <span class="badge">${esc(c.status)}</span></h2><p><b>Idempotency-Key:</b> <code>${esc(c.idempotency_key)}</code></p><p><b>Valor:</b> ${esc(c.amount_cents)}c · ${esc(c.method)}</p><p><b>Provedor:</b> ${esc(c.provider_ref || '—')} (${esc(c.provider_status || j.provider?.status || '—')})</p><p><b>Erro:</b> ${esc(c.error_message || '—')}</p>` + (j.is_uncertain ? `<button onclick="recon('${esc(c.id)}')">UNKNOWN: consultar provedor e resolver</button>` : '');
+  $('sum').innerHTML = `<h2>${esc(c.id)}${copyButton(c.id)} ${statusBadge(c.status)}</h2><p><b>Idempotency-Key:</b> <code>${esc(c.idempotency_key)}</code></p><p><b>Valor:</b> <span class="money">${esc(formatCents(c.amount_cents))}</span> · ${esc(c.method)}</p><p><b>Provedor:</b> ${esc(c.provider_ref || '—')} (${esc(c.provider_status || j.provider?.status || '—')})</p><p><b>Erro:</b> ${esc(c.error_message || '—')}</p>` + (j.is_uncertain ? `<button type="button" data-recon="${esc(c.id)}">UNKNOWN: consultar provedor e resolver</button>` : '');
   $('div').innerHTML = (j.divergences || []).map((d) => `<div>⚠ ${esc(d.type)}: ${esc(d.message)}</div>`).join('') || 'Sem divergências.';
-  $('wh').innerHTML = (j.webhooks || []).map((w) => `<div class="webhook"><b>${esc(w.event_type)}</b> ${esc(w.status)} ${esc(w.attempt_count)}/${esc(w.max_attempts)}<br><small>${esc(w.target_url)}<br>X-Signature=${esc((w.signature || '').slice(0, 16))}…</small>${(w.attempts || []).map((a) => `<div class="muted">#${esc(a.attempt_number)} HTTP ${esc(a.http_status ?? '—')} ${esc(a.outcome)} ${esc(a.redirect_location || '')}</div>`).join('')}<button class="secondary" onclick="resend('${esc(w.id)}','${esc(c.id)}')">Reenviar manualmente</button></div>`).join('') || 'Nenhum webhook.';
-  $('led').innerHTML = (j.ledger || []).map((l) => `<div>${esc(l.type)} ${esc(l.amount_cents)}c ${esc(l.status)} ${esc(l.memo || '')}</div>`).join('') || 'Sem lançamentos.';
-  $('tl').innerHTML = (j.timeline || []).map((t) => `<div class="tl"><b>${esc(t.event_type)}</b> <span class="muted">${esc(t.created_at)}</span><div>${esc(t.summary || '')}</div></div>`).join('') || 'Sem eventos.';
+  $('wh').innerHTML = (j.webhooks || []).map((w) => `<div class="webhook"><b>${esc(w.event_type)}</b> ${statusBadge(w.status)} ${esc(w.attempt_count)}/${esc(w.max_attempts)}<br><small>${esc(w.target_url)}<br>X-Signature=${esc((w.signature || '').slice(0, 16))}…</small>${(w.attempts || []).map((a) => `<div class="muted">#${esc(a.attempt_number)} HTTP ${esc(a.http_status ?? '—')} ${esc(a.outcome)} ${esc(a.redirect_location || '')}</div>`).join('')}<button class="secondary" type="button" data-resend="${esc(w.id)}" data-charge="${esc(c.id)}">Reenviar manualmente</button></div>`).join('') || 'Nenhum webhook.';
+  renderLedger(j.ledger || [], 'led');
+  renderTimeline(j.timeline || [], 'tl');
 }
 
 function renderWithdrawal(j) {
   const w = j.withdrawal;
   $('whCard').hidden = true;
   $('wh').innerHTML = '';
-  $('sum').innerHTML = `<h2>${esc(w.id)} <span class="badge">${esc(w.status)}</span></h2><p><b>Tipo:</b> Saque</p><p><b>Valor:</b> ${esc(w.amount_cents)}c</p><p><b>Status do provedor:</b> ${esc(w.provider_status || '—')}</p><p><b>Erro:</b> ${esc(w.error_message || '—')}</p>` + (j.is_uncertain ? `<button onclick="reconWithdrawal('${esc(w.id)}','COMPLETED')">Provedor: concluído</button><button class="secondary" onclick="reconWithdrawal('${esc(w.id)}','REFUSED')">Provedor: recusado</button>` : '');
+  $('sum').innerHTML = `<h2>${esc(w.id)}${copyButton(w.id)} ${statusBadge(w.status)}</h2><p><b>Tipo:</b> Saque</p><p><b>Valor:</b> <span class="money">${esc(formatCents(w.amount_cents))}</span></p><p><b>Status do provedor:</b> ${esc(w.provider_status || '—')}</p><p><b>Erro:</b> ${esc(w.error_message || '—')}</p>` + (j.is_uncertain ? `<button type="button" data-wd-recon="COMPLETED" data-id="${esc(w.id)}">Provedor: concluído</button><button class="secondary" type="button" data-wd-recon="REFUSED" data-id="${esc(w.id)}">Provedor: recusado</button>` : '');
   $('div').innerHTML = (j.divergences || []).map((d) => `<div>⚠ ${esc(d.type)}: ${esc(d.message)}</div>`).join('') || 'Sem divergências.';
-  $('led').innerHTML = (j.ledger || []).map((l) => `<div>${esc(l.type)} ${esc(l.amount_cents)}c ${esc(l.status)} ${esc(l.memo || '')}</div>`).join('') || 'Sem lançamentos.';
-  $('tl').innerHTML = (j.timeline || []).map((t) => `<div class="tl"><b>${esc(t.event_type)}</b> <span class="muted">${esc(t.created_at)}</span><div>${esc(t.summary || '')}</div></div>`).join('') || 'Sem eventos.';
+  renderLedger(j.ledger || [], 'led');
+  renderTimeline(j.timeline || [], 'tl');
 }
 
-async function open(id) {
-  id = (id || '').trim();
-  $('error').hidden = true;
-  if (!id) return;
+function normalizeSearch(text) { return String(text ?? '').trim().toLowerCase(); }
+function cleanedSearch(text) { return normalizeSearch(text).replace(/^(chg|wth)_/, ''); }
 
+function idMatches(id, text) {
+  const needle = normalizeSearch(text);
+  if (needle.length < 4) return false;
+  const full = String(id ?? '').toLowerCase();
+  const withoutPrefix = full.replace(/^(chg|wth)_/, '');
+  const cleanNeedle = cleanedSearch(text);
+  if (cleanNeedle.length < 4) return false;
+  return full.endsWith(needle) || full.includes(needle) || withoutPrefix.endsWith(cleanNeedle) || withoutPrefix.includes(cleanNeedle);
+}
+
+async function matchingRecords(text) {
+  if (listPromise) { try { await listPromise; } catch (_) {} }
+  const records = [
+    ...allCharges.map((c) => ({ kind: 'Cobrança', id: c.id, amount_cents: c.amount_cents, status: c.status, record: c })),
+    ...allWithdrawals.map((w) => ({ kind: 'Saque', id: w.id, amount_cents: w.amount_cents, status: w.status, record: w }))
+  ];
+  return records.filter((r) => idMatches(r.id, text));
+}
+
+function hideMultiple() { $('multiple').hidden = true; $('multiple').innerHTML = ''; }
+
+function renderMultiple(records) {
+  $('multiple').hidden = false;
+  $('multiple').innerHTML = `<h2>Vários registros encontrados</h2><div class="table-wrap"><table class="data-table"><thead><tr><th>ID</th><th>Tipo</th><th>Valor</th><th>Status</th><th></th></tr></thead><tbody>` + records.map((r) => {
+    const id = String(r.id ?? '');
+    return `<tr><td><code title="${esc(id)}">${esc(shortId(id, 8))}</code>${copyButton(id)}</td><td>${esc(r.kind)}</td><td class="money">${esc(formatCents(r.amount_cents))}</td><td>${statusBadge(r.status)}</td><td><button type="button" data-open-record="${esc(id)}">Abrir</button></td></tr>`;
+  }).join('') + '</tbody></table></div>';
+}
+
+async function resolveId(texto, partial = true) {
+  const id = String(texto ?? '').trim();
+  $('error').hidden = true;
+  hideMultiple();
+  if (!id) {
+    $('d').hidden = true;
+    $('error').hidden = false;
+    $('error').textContent = 'Digite um ID';
+    return;
+  }
+
+  setSearchBusy(true);
   try {
     const { ok, status, json } = await getJSON('/support/' + encodeURIComponent(id));
-    if (!ok || (!json.charge && !json.withdrawal)) {
-      $('d').hidden = true;
-      $('error').hidden = false;
-      $('error').textContent = json?.error?.message || `Registro não encontrado (HTTP ${status}).`;
+    if (ok && (json.charge || json.withdrawal)) {
+      $('d').hidden = false;
+      $('q').value = id;
+      if (json.withdrawal) renderWithdrawal(json); else renderCharge(json);
       return;
     }
-    $('d').hidden = false;
-    if (json.withdrawal) renderWithdrawal(json); else renderCharge(json);
+
+    if (ok || status !== 404) {
+      throw new Error((json.error && json.error.message) || `Registro não encontrado (HTTP ${status}).`);
+    }
+
+    if (!partial) throw new Error((json.error && json.error.message) || 'Registro não encontrado');
+
+    if (id.length < 4 || cleanedSearch(id).length < 4) {
+      $('d').hidden = true;
+      $('error').hidden = false;
+      $('error').textContent = 'Digite pelo menos 4 caracteres do ID';
+      return;
+    }
+
+    const matches = await matchingRecords(id);
+    if (matches.length === 1) {
+      const fullId = String(matches[0].id ?? '');
+      $('q').value = fullId;
+      hideMultiple();
+      await resolveId(fullId, false);
+      return;
+    }
+
+    $('d').hidden = true;
+    if (matches.length > 1) {
+      renderMultiple(matches);
+      return;
+    }
+
+    $('error').hidden = false;
+    $('error').textContent = 'Nenhuma cobrança ou saque com esse ID. Use o ID completo (chg_… ou wth_…) ou ao menos os 4 últimos caracteres';
   } catch (err) {
     $('d').hidden = true;
     $('error').hidden = false;
     $('error').textContent = 'Falha ao consultar: ' + err.message;
+  } finally {
+    setSearchBusy(false);
   }
 }
 
-async function recon(id) {
-  await fetch('/charges/' + encodeURIComponent(id) + '/reconcile', { method: 'POST' });
-  open(id);
+function setSearchBusy(on) {
+  $('go').disabled = on;
+  $('list').disabled = on;
+  $('go').textContent = on ? 'Buscando…' : 'Buscar';
+  if (!on) $('list').textContent = 'Listar';
+}
+
+async function reconCharge(id) {
+  try {
+    const res = await fetch('/charges/' + encodeURIComponent(id) + '/reconcile', { method: 'POST' });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((json.error && json.error.message) || `HTTP ${res.status}`);
+    await resolveId(id);
+    await loadLists();
+  } catch (err) {
+    $('error').hidden = false;
+    $('error').textContent = 'Falha ao conciliar cobrança: ' + err.message;
+  }
 }
 
 async function resend(id, cid) {
-  await fetch('/webhooks/deliveries/' + encodeURIComponent(id) + '/resend', { method: 'POST' });
-  open(cid);
+  try {
+    const res = await fetch('/webhooks/deliveries/' + encodeURIComponent(id) + '/resend', { method: 'POST' });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((json.error && json.error.message) || `HTTP ${res.status}`);
+    await resolveId(cid);
+  } catch (err) {
+    $('error').hidden = false;
+    $('error').textContent = 'Falha ao reenviar webhook: ' + err.message;
+  }
 }
 
 async function reconWithdrawal(id, providerStatus) {
   try {
-    await fetch('/withdrawals/' + encodeURIComponent(id) + '/reconcile', {
+    const res = await fetch('/withdrawals/' + encodeURIComponent(id) + '/reconcile', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ provider_status: providerStatus })
     });
-    await open(id);
-    list();
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((json.error && json.error.message) || `HTTP ${res.status}`);
+    await resolveId(id);
+    await loadLists();
   } catch (err) {
     $('error').hidden = false;
     $('error').textContent = 'Falha ao reconciliar saque: ' + err.message;
@@ -116,14 +558,62 @@ async function reconWithdrawal(id, providerStatus) {
 }
 
 $('listbox').addEventListener('click', (e) => {
+  if (e.target.closest('button[data-copy]')) return;
+  if (e.target.closest('a')) e.preventDefault();
+  const tr = e.target.closest('tr[data-id]');
+  if (tr) { resolveId(tr.dataset.id); return; }
   const link = e.target.closest('a[data-id]');
-  if (link) { e.preventDefault(); open(link.dataset.id); }
+  if (link) resolveId(link.dataset.id);
 });
 
-$('go').onclick = () => open($('q').value.trim());
-$('list').onclick = list;
+document.addEventListener('click', (e) => {
+  const copyBtn = e.target.closest('button[data-copy]');
+  if (copyBtn) {
+    e.preventDefault();
+    e.stopPropagation();
+    copyId(copyBtn.dataset.copy, copyBtn);
+    return;
+  }
+  const openBtn = e.target.closest('button[data-open-record]');
+  if (openBtn) {
+    e.preventDefault();
+    e.stopPropagation();
+    resolveId(openBtn.dataset.openRecord);
+  }
+});
+
+$('sum').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-recon]');
+  if (btn) reconCharge(btn.dataset.recon);
+});
+
+$('wh').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-resend]');
+  if (btn) resend(btn.dataset.resend, btn.dataset.charge);
+});
+
+$('sum').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-wd-recon]');
+  if (btn) reconWithdrawal(btn.dataset.id, btn.dataset.wdRecon);
+});
+
+$('moreCharges').addEventListener('click', () => { chargeLimit += 20; applyFilters(); });
+$('moreWithdrawals').addEventListener('click', () => { withdrawalLimit += 20; applyFilters(); });
+$('filterType').addEventListener('change', () => { chargeLimit = 20; withdrawalLimit = 20; applyFilters(); });
+$('filterStatus').addEventListener('change', () => { chargeLimit = 20; withdrawalLimit = 20; applyFilters(); });
+
+$('attention').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-open]');
+  if (btn) resolveId(btn.dataset.open);
+});
+
+$('go').addEventListener('click', () => resolveId($('q').value.trim()));
+$('list').addEventListener('click', loadLists);
+$('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); resolveId($('q').value.trim()); } });
 
 const p = new URLSearchParams(location.search);
-list();
-if (p.get('id')) { $('q').value = p.get('id'); open(p.get('id')); }
-</script></body></html>
+loadLists();
+if (p.get('id')) { $('q').value = p.get('id'); resolveId(p.get('id')); }
+</script>
+</body>
+</html>

@@ -10,6 +10,10 @@ function computeFee(amountCents, { feePercentBps = 400, feeFixedCents = 50 } = {
 // saldo a liberar -> disponivel apos prazo. Ledger IMUTAVEL:
 // liberacao = NOVOS lancamentos RELEASE (-valor PENDING + RELEASE +valor AVAILABLE); nunca UPDATE/DELETE.
 function releasePending(db, now = Date.now(), releaseDelayMs = 60000) {
+  // Bancos criados por versões antigas do schema não têm release_of/RELEASE; não podemos gravar liberações, mas o saldo ainda deve ser lido.
+  const hasReleaseOf = db.prepare('PRAGMA table_info(ledger_entries)').all().some((c) => c.name === 'release_of');
+  if (!hasReleaseOf) return;
+
   const rows = db.prepare(`SELECT e.* FROM ledger_entries e
                            WHERE e.status='PENDING' AND e.type IN ('CREDIT_SALE','FEE')
                              AND NOT EXISTS (SELECT 1 FROM ledger_entries r WHERE r.type='RELEASE' AND r.release_of=e.id)`).all();

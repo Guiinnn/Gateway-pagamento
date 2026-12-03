@@ -1,4 +1,10 @@
-<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AmploPay · Painel do produtor</title><link rel="stylesheet" href="/styles.css">
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AmploPay · Painel do produtor</title>
+<link rel="stylesheet" href="/styles.css">
 <style>
 #wResult{margin-top:.7rem;border-top:1px solid #e2e8f0;padding-top:.6rem}
 .result-pre{white-space:pre-wrap;word-break:break-word;margin:.4rem 0 0;max-height:16rem;overflow:auto;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:.5rem}
@@ -8,33 +14,38 @@
 .status-PENDING,.status-PROCESSING{background:#fef9c3;color:#854d0e}
 .status-DECLINED,.status-REFUSED,.status-FAILED{background:#fee2e2;color:#991b1b}
 .status-UNKNOWN{background:#e0e7ff;color:#3730a3}
-.balances{display:flex;gap:.7rem;flex-wrap:wrap;margin:.4rem 0}
-.balances .box{flex:1;min-width:8rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:.5rem .7rem}
+.balances{display:grid;grid-template-columns:repeat(3,1fr);gap:.7rem;margin:.4rem 0}
+.balances .box{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:.8rem}
 .balances .label{display:block;font-size:.78rem;color:#64748b}
-.balances .value{font-size:1.15rem;font-weight:600;font-variant-numeric:tabular-nums}
+.balances .value{display:block;font-size:1.35rem;font-weight:600;font-variant-numeric:tabular-nums;margin-top:.2rem}
 .money{font-variant-numeric:tabular-nums}
-.sale{display:grid;grid-template-columns:1fr 1fr;gap:.15rem .8rem;border:1px solid #e2e8f0;border-radius:8px;padding:.5rem .7rem;margin:.45rem 0}
-.sale .id{grid-column:1 / -1}
+.money-pos{color:#166534}.money-neg{color:#b91c1c}
 .wd{border:1px solid #e2e8f0;border-radius:8px;padding:.5rem .7rem;margin:.45rem 0}
 .wd .actions{margin-top:.35rem}
+.producer-grid{margin-top:1rem}
+.producer-grid>.card{margin:0}
+details.card{padding:.8rem 1rem}details.card>summary{cursor:pointer;font-weight:600;margin:.2rem 0}
+.table-wrap{overflow-x:auto}
+.extrato{max-height:28rem;overflow-y:auto;overflow-x:auto;border:1px solid #e2e8f0;border-radius:8px;margin-top:.5rem}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:.85rem}
+th,td{text-align:left;padding:.5rem;border-bottom:1px solid #e2e8f0;vertical-align:top}
+.extrato th{position:sticky;top:0;background:#f8fafc;z-index:1}
+.extrato tr:last-child td{border-bottom:0}
+.sales-table{min-width:42rem}
+.ref-short{font-variant-numeric:tabular-nums}
+@media(max-width:640px){.balances{grid-template-columns:1fr}}
 </style>
 </head>
-<body><header class="topbar"><b>AmploPay</b><nav><a href="/public/checkout.html">Checkout</a><a href="/public/producer.html">Produtor</a><a href="/public/support.html">Suporte</a><a href="/public/provider.html">Provedor</a></nav></header>
-<main class="container wide"><h1>Painel do produtor</h1>
-<div class="grid">
+<body>
+<header class="topbar"><b>AmploPay</b><nav><a href="/public/checkout.html">Checkout</a><a href="/public/producer.html">Produtor</a><a href="/public/support.html">Suporte</a><a href="/public/provider.html">Provedor</a></nav></header>
+<main class="container wide">
+<h1>Painel do produtor</h1>
+<div class="grid producer-grid">
 
 <section class="card">
   <h2>Saldo</h2>
   <div id="bal" class="balances"><span class="muted">Carregando…</span></div>
   <button id="refreshBalance" class="secondary" type="button">Atualizar</button>
-  <h3>Ledger</h3>
-  <div id="led"></div>
-</section>
-
-<section class="card">
-  <h2>Vendas pagas</h2>
-  <p class="muted">Somente cobranças <code>PAID</code>. Valor bruto, taxa e líquido vêm dos lançamentos <code>CREDIT_SALE</code> e <code>FEE</code> do ledger.</p>
-  <div id="sales"><span class="muted">Carregando…</span></div>
 </section>
 
 <section class="card">
@@ -58,22 +69,33 @@
 </section>
 
 <section class="card">
+  <h2>Vendas pagas</h2>
+  <p class="muted">Valor bruto, taxa e líquido de cada venda paga.</p>
+  <div id="sales" class="table-wrap"><span class="muted">Carregando…</span></div>
+</section>
+
+<section class="card">
+  <h2>Extrato</h2>
+  <div id="led" class="extrato"></div>
+</section>
+
+<section class="card">
   <h2>Saques</h2>
   <p class="muted">Um saque <code>UNKNOWN</code> mantém o valor reservado e não devolve o saldo até ser reconciliado com o provedor.</p>
   <div id="wList"><span class="muted">Carregando…</span></div>
   <button id="refreshWithdrawals" class="secondary" type="button">Atualizar saques</button>
 </section>
 
-<section class="card">
-  <h2>Cobranças</h2>
+<details class="card">
+  <summary>Cobranças (teste)</summary>
   <div id="charges"></div>
-</section>
+</details>
 
-<section class="card">
-  <h2>Webhooks recebidos no receptor (:4000) / deliveries</h2>
+<details class="card">
+  <summary>Webhooks recebidos (teste)</summary>
   <div id="wh"></div>
   <button id="refreshWebhooks" class="secondary" type="button">Atualizar</button>
-</section>
+</details>
 
 </div></main>
 <script>
@@ -91,10 +113,24 @@ function formatCents(cents) {
   if (!/^[+-]?\d+$/.test(raw)) raw = '0';
   const negative = raw.startsWith('-');
   if (negative) raw = raw.slice(1);
+  if (raw.startsWith('+')) raw = raw.slice(1);
   raw = raw.replace(/^0+(?=\d)/, '').padStart(3, '0');
   const intPart = raw.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   const fracPart = raw.slice(-2);
   return (negative ? '-' : '') + 'R$ ' + intPart + ',' + fracPart;
+}
+
+// Valor com sinal: + positivo, - negativo, sem float.
+function formatSignedCents(cents) {
+  const formatted = formatCents(cents);
+  if (formatted === 'R$ 0,00' || formatted === '-R$ 0,00') return 'R$ 0,00';
+  return formatted.startsWith('-') ? formatted : '+' + formatted;
+}
+
+function intOrNull(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) ? n : null;
 }
 
 // Reais digitados -> centavos inteiros, só com string (sem parseFloat / *100).
@@ -123,6 +159,36 @@ function statusBadge(status) {
   return `<span class="status status-${esc(cls)}">${esc(label)}</span>`;
 }
 
+const LEDGER_TYPE_LABELS = {
+  CREDIT_SALE: 'Venda',
+  FEE: 'Taxa',
+  WITHDRAWAL_RESERVE: 'Saque reservado',
+  WITHDRAWAL_RELEASED: 'Saque devolvido'
+};
+
+function typeLabel(type) {
+  const key = String(type ?? '');
+  return LEDGER_TYPE_LABELS[key] || (key || '—');
+}
+
+const SITUATION_LABELS = {
+  AVAILABLE: 'Disponível',
+  PENDING: 'A liberar',
+  POSTED: 'Lançado'
+};
+
+function situationBadge(status) {
+  const raw = String(status ?? '—');
+  const label = SITUATION_LABELS[raw] || raw;
+  const cls = raw.replace(/[^A-Za-z_]/g, '');
+  return `<span class="status status-${esc(cls)}">${esc(label)}</span>`;
+}
+
+function shortId(id) {
+  const s = String(id ?? '');
+  return s.length <= 6 ? s : s.slice(-6);
+}
+
 async function getJSON(url, options) {
   const res = await fetch(url, options);
   const json = await res.json().catch(() => ({}));
@@ -139,13 +205,64 @@ function newIdempotencyKey() {
 let ledgerEntries = [];
 let lastRequest = null;
 
+function showBalanceError(err) {
+  const message = err && err.message ? err.message : 'erro desconhecido';
+  $('bal').innerHTML = '<span class="err">Não foi possível carregar o saldo: ' + esc(message) + '</span>';
+}
+
 async function loadBalance() {
   const { ok, json } = await getJSON('/balance');
-  if (!ok) throw new Error('falha ao carregar saldo');
+  if (!ok) throw new Error((json && json.error && json.error.message) || 'falha ao carregar saldo');
+  const available = intOrNull(json.available_cents) ?? 0;
+  const pending = intOrNull(json.pending_release_cents) ?? 0;
+  const total = intOrNull(json.total_cents) ?? (available + pending);
   $('bal').innerHTML =
-    '<div class="box"><span class="label">Disponível</span><span class="value">' + esc(formatCents(json.available_cents)) + '</span></div>' +
-    '<div class="box"><span class="label">A liberar</span><span class="value">' + esc(formatCents(json.pending_release_cents)) + '</span></div>' +
-    '<div class="box"><span class="label">Total</span><span class="value">' + esc(formatCents(json.total_cents)) + '</span></div>';
+    '<div class="box"><span class="label">Disponível</span><span class="value">' + esc(formatCents(available)) + '</span></div>' +
+    '<div class="box"><span class="label">A liberar</span><span class="value">' + esc(formatCents(pending)) + '</span></div>' +
+    '<div class="box"><span class="label">Total</span><span class="value">' + esc(formatCents(total)) + '</span></div>';
+}
+
+function renderSales(paid, byCharge) {
+  if (!paid.length) { $('sales').innerHTML = '<span class="muted">Nenhuma venda paga ainda.</span>'; return; }
+  $('sales').innerHTML = '<table class="sales-table"><thead><tr>' +
+    '<th>ID</th><th>Método</th><th>Data</th><th>Bruto</th><th>Taxa</th><th>Líquido</th>' +
+    '</tr></thead><tbody>' + paid.map((c) => {
+      const money = byCharge.get(c.id) || {};
+      const gross = intOrNull(money.gross);
+      const fee = intOrNull(money.fee);
+      const net = gross !== null && fee !== null ? gross + fee : null;
+      return '<tr>' +
+        '<td title="' + esc(c.id) + '" class="ref-short">' + esc(shortId(c.id)) + '</td>' +
+        '<td>' + esc(c.method || '—') + '</td>' +
+        '<td>' + esc(formatDate(c.created_at)) + '</td>' +
+        '<td class="money">' + esc(gross !== null ? formatCents(gross) : '—') + '</td>' +
+        '<td class="money">' + esc(fee !== null ? formatCents(fee) : '—') + '</td>' +
+        '<td class="money">' + esc(net !== null ? formatCents(net) : '—') + '</td>' +
+        '</tr>';
+    }).join('') + '</tbody></table>';
+}
+
+function renderLedger(entries) {
+  const rows = [...entries].sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+  if (!rows.length) { $('led').innerHTML = '<p class="muted">Sem lançamentos.</p>'; return; }
+  $('led').innerHTML = '<table class="extrato-table"><thead><tr>' +
+    '<th>Data</th><th>Descrição</th><th>Valor</th><th>Situação</th><th>Referência</th>' +
+    '</tr></thead><tbody>' + rows.map((x) => {
+      const amount = intOrNull(x.amount_cents) ?? 0;
+      const negative = amount < 0;
+      const ref = x.charge_id || x.withdrawal_id || '';
+      const refCell = ref
+        ? '<a title="' + esc(ref) + '" href="/public/support.html?id=' + encodeURIComponent(ref) + '">' + esc(shortId(ref)) + '</a>'
+        : '—';
+      const memo = x.memo ? String(x.memo) : '';
+      return '<tr title="' + esc(memo) + '">' +
+        '<td>' + esc(formatDate(x.created_at)) + '</td>' +
+        '<td>' + esc(typeLabel(x.type)) + '</td>' +
+        '<td class="money ' + (negative ? 'money-neg' : 'money-pos') + '">' + esc(formatSignedCents(amount)) + '</td>' +
+        '<td>' + situationBadge(x.status) + '</td>' +
+        '<td class="ref-short">' + refCell + '</td>' +
+        '</tr>';
+    }).join('') + '</tbody></table>';
 }
 
 async function loadLedgerAndSales() {
@@ -162,29 +279,13 @@ async function loadLedgerAndSales() {
   }
 
   const paid = (charges.json.charges || []).filter((c) => c.status === 'PAID');
-  $('sales').innerHTML = paid.map((c) => {
-    const money = byCharge.get(c.id) || {};
-    const gross = Number.isInteger(money.gross) ? money.gross : null;
-    const fee = Number.isInteger(money.fee) ? money.fee : null;
-    const net = gross !== null && fee !== null ? gross + fee : null;
-    return '<div class="sale">' +
-      '<div class="id"><b>' + esc(c.id) + '</b> ' + statusBadge(c.status) + '</div>' +
-      '<div class="muted">' + esc(c.method) + ' · ' + esc(formatDate(c.created_at)) + '</div>' +
-      '<div>Bruto: <span class="money">' + esc(gross !== null ? formatCents(gross) : '—') + '</span></div>' +
-      '<div>Taxa: <span class="money">' + esc(fee !== null ? formatCents(fee) : '—') + '</span></div>' +
-      '<div>Líquido: <span class="money">' + esc(net !== null ? formatCents(net) : '—') + '</span></div>' +
-      '</div>';
-  }).join('') || '<span class="muted">Nenhuma venda paga ainda.</span>';
-
-  $('led').innerHTML = ledgerEntries.map((x) =>
-    '<div>' + esc(x.type) + ' <span class="money">' + esc(formatCents(x.amount_cents)) + '</span> ' +
-    esc(x.status) + (x.memo ? ' · ' + esc(x.memo) : '') + '</div>'
-  ).join('') || 'Sem lançamentos';
+  renderSales(paid, byCharge);
+  renderLedger(ledgerEntries);
 }
 
 async function loadWithdrawals() {
   const { ok, json } = await getJSON('/withdrawals');
-  if (!ok) throw new Error('falha ao carregar saques');
+  if (!ok) throw new Error((json && json.error && json.error.message) || 'falha ao carregar saques');
   const items = json.withdrawals || [];
   $('wList').innerHTML = items.map((w) => {
     const unknown = String(w.status) === 'UNKNOWN';
@@ -220,7 +321,7 @@ async function loadWebhooks() {
 }
 
 async function refreshAll() {
-  try { await loadBalance(); } catch (_) {}
+  try { await loadBalance(); } catch (err) { showBalanceError(err); }
   await Promise.allSettled([loadLedgerAndSales(), loadWithdrawals(), loadCharges(), loadWebhooks()]);
 }
 
@@ -311,4 +412,6 @@ $('wList').addEventListener('click', async (e) => {
 });
 
 refreshAll();
-</script></body></html>
+</script>
+</body>
+</html>

@@ -1,49 +1,107 @@
-<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AmploPay · Provedor falso</title><link rel="stylesheet" href="/styles.css">
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AmploPay · Provedor falso</title>
+<link rel="stylesheet" href="/styles.css">
 <style>
+#actions button[disabled],#refresh[disabled]{opacity:.55;cursor:not-allowed}
+.result-pre{white-space:pre-wrap;word-break:break-word;margin:.4rem 0 0;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:.5rem;max-height:18rem;overflow:auto}
 .charge-row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;border:1px solid #e2e8f0;border-radius:8px;padding:.5rem .7rem;margin:.4rem 0;cursor:pointer}
 .charge-row:hover{border-color:#4f46e5}
 .charge-row.selected{border-color:#4f46e5;background:#eef2ff}
 .charge-row:focus{outline:2px solid #4f46e5;outline-offset:1px}
-#actions button[disabled],#refresh[disabled]{opacity:.55;cursor:not-allowed}
-.result-pre{white-space:pre-wrap;word-break:break-word;margin:.4rem 0 0}
+.provider-grid{align-items:start}
+.provider-grid>.card{margin:0}
+.charges-list{max-height:28rem;overflow-y:auto;border:1px solid #e2e8f0;border-radius:8px;padding:.5rem;margin-top:.6rem}
+.actions-card{position:sticky;top:1rem;align-self:start}
+.action-grid{display:grid;grid-template-columns:1fr;gap:.5rem;margin:.7rem 0}
+.action-item{border:1px solid #e2e8f0;border-radius:8px;padding:.55rem;background:#f8fafc}
+.action-item button{width:100%;margin:0 0 .35rem 0}
+.action-item small{display:block;color:#475569;font-size:.78rem;line-height:1.35}
+.selected-chip{display:block;margin-top:.5rem;padding:.55rem .7rem;border:1px solid #c7d2fe;background:#eef2ff;border-radius:8px}
+.selected-chip .id{font-variant-numeric:tabular-nums}
+.rec-list{margin:.5rem 0 0;padding-left:1.1rem}.rec-list li{margin:.25rem 0}
+.result-head{margin-top:.8rem;padding-top:.6rem;border-top:1px solid #e2e8f0}
+details{margin-top:.5rem}summary{cursor:pointer}
+@media(max-width:768px){.actions-card{position:static;top:auto}}
 </style>
 </head>
-<body><header class="topbar"><b>AmploPay <span class="badge">Simulador</span></b><nav><a href="/public/checkout.html">Checkout</a><a href="/public/producer.html">Produtor</a><a href="/public/support.html">Suporte</a><a href="/public/provider.html">Provedor</a></nav></header>
-<main class="container wide"><h1>Provedor falso</h1><p class="muted">Simula banco/adquirente. Nada real. Selecione uma cobrança abaixo e dispare a ação desejada.</p>
+<body>
+<header class="topbar"><b>AmploPay <span class="badge">Simulador</span></b><nav><a href="/public/checkout.html">Checkout</a><a href="/public/producer.html">Vendedor</a><a href="/public/support.html">Suporte</a><a href="/public/provider.html">Provedor</a></nav></header>
+<main class="container wide">
+<h1>Provedor falso</h1>
+<p class="muted">Simula o banco ou a operadora de cartão. Nada é real.</p>
 
-<section class="card">
-<h2>Cobranças</h2>
-<p class="muted">Clique em uma cobrança para selecioná-la, ou digite o ID no campo.</p>
-<div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:flex-end">
-<label style="flex:1;min-width:220px;margin:0">ID da cobrança<input id="chargeId" placeholder="chg_..." autocomplete="off"></label>
-<button id="refresh" class="secondary" type="button">Atualizar lista</button>
-</div>
-<div id="selected" class="muted" style="margin:.6rem 0">Nenhuma cobrança selecionada.</div>
-<div id="charges"><p class="muted">Carregando…</p></div>
+<div class="grid provider-grid">
+
+<section class="card charges-card">
+  <h2>Cobranças</h2>
+  <p class="muted">Clique em uma cobrança para selecioná-la, ou digite o ID no campo.</p>
+  <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:flex-end">
+    <label style="flex:1;min-width:220px;margin:0">ID da cobrança<input id="chargeId" placeholder="chg_..." autocomplete="off"></label>
+    <button id="refresh" class="secondary" type="button">Atualizar lista</button>
+  </div>
+  <label>Filtro de status
+    <select id="filterStatus">
+      <option value="PENDING_UNKNOWN" selected>Aguardando ação</option>
+      <option value="all">Todas</option>
+      <option value="PAID">PAID</option>
+      <option value="DECLINED">DECLINED</option>
+      <option value="EXPIRED">EXPIRED</option>
+      <option value="FAILED">FAILED</option>
+    </select>
+  </label>
+  <div id="charges" class="charges-list"><p class="muted">Carregando…</p></div>
 </section>
 
-<section class="card">
-<h2>Ações do provedor falso</h2>
-<p class="muted">As ações valem para a cobrança selecionada. “Atrasar” leva cerca de 2 s e “Timeout” pode levar alguns segundos.</p>
-<div id="actions">
-<button type="button" data-action="pay_pix">Pagar Pix</button>
-<button type="button" data-action="pay_pix_silent">Pix pago, sem aviso (Caso A)</button>
-<button type="button" data-action="approve_card">Aprovar cartão</button>
-<button type="button" data-action="decline_card">Recusar cartão</button>
-<button type="button" data-action="delay">Atrasar</button>
-<button type="button" data-action="timeout">Timeout (não responde)</button>
-<button type="button" data-action="error500">Erro 500</button>
-</div>
-<div id="busy" class="muted" hidden>aguardando…</div>
-<h3>Resultado</h3>
-<div id="resultStatus" class="muted">Nenhuma ação executada.</div>
-<div id="resultError" class="muted"></div>
-<pre id="result" class="result-pre"></pre>
-<a id="supportLink" class="button secondary" href="/public/support.html" aria-disabled="true">Ver na tela de suporte</a>
+<section class="card actions-card" id="actionPanel">
+  <h2>Ações do provedor falso</h2>
+  <p class="muted">As ações valem para a cobrança selecionada. Os botões habilitam conforme o método.</p>
+  <div id="selected" class="muted">Selecione uma cobrança na lista</div>
+  <div id="actions" class="action-grid">
+    <div class="action-item">
+      <button type="button" data-action="pay_pix" title="">Pagar Pix</button>
+      <small>Pix pago: marca o provedor como confirmado e, se a cobrança estiver pendente, confirma o pagamento.</small>
+    </div>
+    <div class="action-item">
+      <button type="button" data-action="pay_pix_silent" title="">Pix pago, sem aviso (Caso A)</button>
+      <small>Pix pago sem aviso: o banco/provedor confirma, mas o gateway não é avisado; a cobrança continua PENDING.</small>
+    </div>
+    <div class="action-item">
+      <button type="button" data-action="approve_card" title="">Aprovar cartão</button>
+      <small>Aprova o cartão; se a cobrança estiver pendente, confirma o pagamento.</small>
+    </div>
+    <div class="action-item">
+      <button type="button" data-action="decline_card" title="">Recusar cartão</button>
+      <small>Recusa o cartão; se a cobrança estiver pendente, marca como DECLINED.</small>
+    </div>
+    <div class="action-item">
+      <button type="button" data-action="delay" title="">Atrasar</button>
+      <small>Atrasa cerca de 2 s e confirma depois; se pendente, vira PAID.</small>
+    </div>
+    <div class="action-item">
+      <button type="button" data-action="timeout" title="">Timeout (não responde)</button>
+      <small>Timeout: o provedor não responde a tempo; resultado incerto; se pendente, vira UNKNOWN.</small>
+    </div>
+    <div class="action-item">
+      <button type="button" data-action="error500" title="">Erro 500</button>
+      <small>Simula erro HTTP 500 no provedor; resultado incerto; se pendente, vira UNKNOWN.</small>
+    </div>
+  </div>
+  <div id="busy" class="muted" hidden>aguardando…</div>
+  <div class="result-head"><h3>Resultado</h3></div>
+  <div id="resultStatus" class="muted">Nenhuma ação executada.</div>
+  <div id="resultError" class="muted"></div>
+  <details id="resultDetails"><summary>Ver detalhes</summary><pre id="result" class="result-pre"></pre></details>
+  <a id="supportLink" class="button secondary" href="/public/support.html" aria-disabled="true">Ver na tela de suporte</a>
 </section>
 
-<section class="card"><h2>Reconciliação gateway × provedor</h2><button type="button" onclick="rec()">GET /reconciliation</button><pre id="rec"></pre></section>
-<section class="card"><h2>Receptor do produtor (:4000)</h2><p>POST /hook · POST /admin/mode on/off/redirect301/slow/error500. Em produção local abra http://localhost:4000</p></section>
+</div>
+
+<section class="card"><h2>Reconciliação gateway × provedor</h2><button id="recBtn" type="button">Conferir gateway × provedor</button><div id="recSummary"></div><details id="recDetails"><summary>Ver JSON bruto</summary><pre id="rec" class="result-pre"></pre></details></section>
+<section class="card"><h2>Receptor do produtor (:4000)</h2><p>Receptor local do webhook. Use <a href="http://localhost:4000" target="_blank" rel="noopener">http://localhost:4000</a>.</p><p class="muted">Rotas: <code>POST /hook</code> e <code>POST /admin/mode</code>; <code>GET /admin/mode</code> mostra o modo atual.</p><p class="muted">Modos: <code>on</code> recebe avisos; <code>off</code> não recebe; <code>redirect301</code> responde redirect que o gateway não segue; <code>slow</code> responde devagar/timeout; <code>error500</code> responde erro HTTP 500. Nada disso altera o pagamento no gateway.</p></section>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -54,6 +112,25 @@ let running = false;
 
 const METHOD_LABELS = { pix: 'Pix', card: 'Cartão' };
 
+const ACTION_DESCRIPTIONS = {
+  pay_pix: 'Pix pago: marca o provedor como confirmado e, se a cobrança estiver pendente, confirma o pagamento.',
+  pay_pix_silent: 'Pix pago sem aviso: o banco/provedor confirma, mas o gateway não é avisado; a cobrança continua PENDING.',
+  approve_card: 'Aprova o cartão; se a cobrança estiver pendente, confirma o pagamento.',
+  decline_card: 'Recusa o cartão; se a cobrança estiver pendente, marca como DECLINED.',
+  delay: 'Atrasa cerca de 2 s e confirma depois; se pendente, vira PAID.',
+  timeout: 'Timeout: o provedor não responde a tempo; resultado incerto; se pendente, vira UNKNOWN.',
+  error500: 'Simula erro HTTP 500 no provedor; resultado incerto; se pendente, vira UNKNOWN.'
+};
+
+const ACTION_METHOD = {
+  pay_pix: 'pix',
+  pay_pix_silent: 'pix',
+  approve_card: 'card',
+  decline_card: 'card'
+};
+
+const COMMON_ACTIONS = new Set(['delay', 'timeout', 'error500']);
+
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -62,42 +139,122 @@ function esc(value) {
 
 function methodLabel(method) { return METHOD_LABELS[method] || method || '—'; }
 
+// Centavos inteiros -> "R$ 1.234,56" só com manipulação de string (sem float).
+function formatCents(cents) {
+  let raw = String(cents ?? 0);
+  if (!/^[+-]?\d+$/.test(raw)) raw = '0';
+  const negative = raw.startsWith('-');
+  if (negative) raw = raw.slice(1);
+  if (raw.startsWith('+')) raw = raw.slice(1);
+  raw = raw.replace(/^0+(?=\d)/, '').padStart(3, '0');
+  const intPart = raw.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const fracPart = raw.slice(-2);
+  return (negative ? '-' : '') + 'R$ ' + intPart + ',' + fracPart;
+}
+
+function formatDate(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? String(iso || '—') : d.toLocaleString('pt-BR');
+}
+
+function parseDate(iso) {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? t : null;
+}
+
+function shortId(id, length = 8) {
+  const s = String(id ?? '');
+  return s.length <= length ? s : s.slice(-length);
+}
+
+function statusBadge(status) {
+  const label = String(status ?? '—');
+  const cls = label.replace(/[^A-Za-z_]/g, '');
+  return `<span class="status status-${esc(cls)}">${esc(label)}</span>`;
+}
+
+function normalizeSearch(text) { return String(text ?? '').trim().toLowerCase(); }
+function cleanedSearch(text) { return normalizeSearch(text).replace(/^(chg|wth)_/, ''); }
+
+function idMatches(id, text) {
+  const needle = normalizeSearch(text);
+  if (needle.length < 4) return false;
+  const full = String(id ?? '').toLowerCase();
+  const withoutPrefix = full.replace(/^(chg|wth)_/, '');
+  const cleanNeedle = cleanedSearch(text);
+  if (cleanNeedle.length < 4) return false;
+  return full.endsWith(needle) || full.includes(needle) || withoutPrefix.endsWith(cleanNeedle) || withoutPrefix.includes(cleanNeedle);
+}
+
+function matchingCharge(text, list = charges) {
+  const raw = String(text ?? '').trim();
+  if (!raw) return null;
+  const exact = list.find((c) => c.id === raw);
+  if (exact) return exact;
+  const lowered = raw.toLowerCase();
+  const exactInsensitive = list.find((c) => String(c.id ?? '').toLowerCase() === lowered);
+  if (exactInsensitive) return exactInsensitive;
+  if (raw.length < 4 || cleanedSearch(raw).length < 4) return null;
+  return list.find((c) => idMatches(c.id, raw)) || null;
+}
+
+function selectedCharge() {
+  return matchingCharge(selectedId) || null;
+}
+
+function visibleCharges() {
+  const filter = $('filterStatus').value || 'PENDING_UNKNOWN';
+  return charges.filter((c) => {
+    if (filter === 'all') return true;
+    if (filter === 'PENDING_UNKNOWN') return c.status === 'PENDING' || c.status === 'UNKNOWN';
+    return String(c.status) === filter;
+  }).sort((a, b) => {
+    const da = parseDate(a.created_at);
+    const db = parseDate(b.created_at);
+    if (da !== null && db !== null && da !== db) return db - da;
+    if (da !== null && db === null) return -1;
+    if (da === null && db !== null) return 1;
+    return String(b.id ?? '').localeCompare(String(a.id ?? ''));
+  });
+}
+
 function renderCharges() {
   const box = $('charges');
-  if (!charges.length) {
-    box.innerHTML = '<p class="muted">Nenhuma cobrança encontrada. Crie uma pelo checkout.</p>';
-    return;
-  }
-  box.innerHTML = charges.map((c) => `
-    <div class="charge-row${c.id === selectedId ? ' selected' : ''}" data-id="${esc(c.id)}" role="button" tabindex="0" aria-pressed="${c.id === selectedId}">
-      <code>${esc(c.id)}</code>
-      <span class="badge">${esc(c.status)}</span>
-      <span class="muted">${esc(methodLabel(c.method))} · ${esc(c.amount_cents)}c</span>
+  const items = visibleCharges();
+  const selected = selectedCharge();
+  if (!charges.length) { box.innerHTML = '<p class="muted">Nenhuma cobrança encontrada. Crie uma pelo checkout.</p>'; return; }
+  if (!items.length) { box.innerHTML = '<p class="muted">Nenhuma cobrança neste filtro.</p>'; return; }
+  box.innerHTML = items.map((c) => `
+    <div class="charge-row${selected?.id === c.id ? ' selected' : ''}" data-id="${esc(c.id)}" role="button" tabindex="0" aria-pressed="${selected?.id === c.id}" title="${esc(c.id)}">
+      <code class="id" title="${esc(c.id)}">${esc(shortId(c.id, 8))}</code>
+      ${statusBadge(c.status)}
+      <span class="muted">${esc(methodLabel(c.method))} · <span class="money">${esc(formatCents(c.amount_cents))}</span> · ${esc(formatDate(c.created_at))}</span>
     </div>`).join('');
 }
 
 function updateSelected() {
   selectedId = ($('chargeId').value || '').trim();
-  const charge = charges.find((c) => c.id === selectedId);
+  const charge = selectedCharge();
   const selected = $('selected');
 
   if (!selectedId) {
-    selected.innerHTML = 'Nenhuma cobrança selecionada.';
+    selected.innerHTML = '<span>Selecione uma cobrança na lista</span>';
   } else if (charge) {
-    selected.innerHTML = `Selecionada: <code>${esc(charge.id)}</code> <span class="badge">${esc(charge.status)}</span> ${esc(methodLabel(charge.method))} · ${esc(charge.amount_cents)}c`;
+    selected.innerHTML = `<span class="selected-chip"><b>Cobrança selecionada</b><br><code class="id" title="${esc(charge.id)}">${esc(shortId(charge.id, 8))}</code> <span class="muted">(ID completo no <code>title</code>)</span><br>${statusBadge(charge.status)} ${esc(methodLabel(charge.method))} · <span class="money">${esc(formatCents(charge.amount_cents))}</span> · ${esc(formatDate(charge.created_at))}</span>`;
   } else {
-    selected.innerHTML = `Selecionada: <code>${esc(selectedId)}</code> <span class="muted">(não está na lista carregada)</span>`;
+    selected.innerHTML = `<span class="muted">Selecionada: <code title="${esc(selectedId)}">${esc(shortId(selectedId, 8))}</code> (não está na lista carregada)</span>`;
   }
 
   document.querySelectorAll('#charges .charge-row').forEach((row) => {
-    const match = row.dataset.id === selectedId;
+    const match = row.dataset.id === charge?.id;
     row.classList.toggle('selected', match);
     row.setAttribute('aria-pressed', String(match));
   });
 
   const link = $('supportLink');
-  if (selectedId) {
-    link.href = '/public/support.html?id=' + encodeURIComponent(selectedId);
+  const linkId = charge?.id || selectedId;
+  if (linkId) {
+    link.href = '/public/support.html?id=' + encodeURIComponent(linkId);
     link.removeAttribute('aria-disabled');
     link.style.opacity = '';
     link.style.pointerEvents = '';
@@ -107,6 +264,35 @@ function updateSelected() {
     link.style.opacity = '.55';
     link.style.pointerEvents = 'none';
   }
+
+  applyActionAvailability();
+}
+
+function applyActionAvailability() {
+  const charge = selectedCharge();
+  const noSelection = !selectedId || !charge;
+  document.querySelectorAll('#actions button[data-action]').forEach((btn) => {
+    const action = btn.dataset.action;
+    let allowed = !noSelection && !running;
+    let reason = '';
+
+    if (noSelection) {
+      allowed = false;
+      reason = 'Selecione uma cobrança na lista.';
+    } else if (running) {
+      allowed = false;
+      reason = 'Aguardando…';
+    } else if (!COMMON_ACTIONS.has(action)) {
+      const requiredMethod = ACTION_METHOD[action];
+      if (requiredMethod && charge.method !== requiredMethod) {
+        allowed = false;
+        reason = requiredMethod === 'pix' ? 'Ação disponível apenas para cobranças Pix.' : 'Ação disponível apenas para cobranças de cartão.';
+      }
+    }
+
+    btn.disabled = !allowed;
+    btn.title = allowed ? (ACTION_DESCRIPTIONS[action] || '') : (reason || ACTION_DESCRIPTIONS[action] || '');
+  });
 }
 
 function selectCharge(id) {
@@ -116,7 +302,7 @@ function selectCharge(id) {
 
 async function loadCharges() {
   const box = $('charges');
-  box.innerHTML = '<p class="muted">Carregando…</p>';
+  setRefreshBusy(true);
   try {
     const res = await fetch('/charges');
     const data = await res.json().catch(() => ({}));
@@ -127,41 +313,61 @@ async function loadCharges() {
   } catch (err) {
     charges = [];
     box.innerHTML = `<p class="muted">Falha ao carregar cobranças: ${esc(err.message)}</p>`;
+    updateSelected();
+  } finally {
+    setRefreshBusy(false);
   }
+}
+
+function setRefreshBusy(on) {
+  $('refresh').disabled = on || running;
+  $('refresh').textContent = on ? 'Buscando…' : 'Atualizar lista';
 }
 
 function setBusy(on) {
   running = on;
-  document.querySelectorAll('#actions button[data-action]').forEach((btn) => { btn.disabled = on; });
-  $('refresh').disabled = on;
+  setRefreshBusy(on);
   $('busy').hidden = !on;
+  $('busy').textContent = 'aguardando…';
+  applyActionAvailability();
 }
 
-function showResult(status, data, networkError) {
-  const statusEl = $('resultStatus');
-  const errorEl = $('resultError');
-  const pre = $('result');
+function formatApiError(data, fallback) {
+  const err = data && data.error ? data.error : null;
+  const message = err?.message || fallback || 'A ação não pôde ser concluída.';
+  const code = err?.code ? ` (${err.code})` : '';
+  return `${message}${code}`;
+}
 
-  if (networkError) {
-    statusEl.textContent = 'Falha de rede';
-    errorEl.textContent = networkError;
-    pre.textContent = '';
-    return;
-  }
+function showResult(beforeStatus, afterStatus, id, data) {
+  const before = beforeStatus || '—';
+  const after = afterStatus || '—';
+  const short = shortId(id, 8);
+  const statusPhrase = before === after
+    ? `Cobrança ${short} permaneceu em ${after}.`
+    : `Cobrança ${short} passou de ${before} para ${after}.`;
 
-  statusEl.textContent = status == null ? 'Sem resposta' : `HTTP ${status}`;
-  const message = data && data.error ? data.error.message : '';
-  errorEl.textContent = message || '';
-  pre.textContent = JSON.stringify(data, null, 2);
+  $('resultStatus').textContent = `${statusPhrase} Antes: ${before}; depois: ${after}.`;
+  $('resultError').textContent = '';
+  $('result').textContent = JSON.stringify(data, null, 2);
+}
+
+function showApiError(data, fallback) {
+  $('resultStatus').textContent = 'Ação não concluída';
+  $('resultError').textContent = formatApiError(data, fallback);
+  $('result').textContent = data ? JSON.stringify(data, null, 2) : '';
 }
 
 async function runAction(action) {
   if (running) return;
 
-  const chargeId = ($('chargeId').value || '').trim();
-  if (!chargeId) {
+  const before = selectedCharge() || null;
+  const beforeStatus = before?.status || null;
+  const chargeId = before?.id || '';
+
+  if (!chargeId || !before) {
     $('resultStatus').textContent = 'Nenhuma cobrança selecionada';
-    $('resultError').textContent = 'Selecione uma cobrança ou informe o ID antes de executar uma ação.';
+    $('resultError').textContent = 'Selecione uma cobrança na lista antes de executar uma ação.';
     $('result').textContent = '';
     return;
   }
@@ -180,12 +386,52 @@ async function runAction(action) {
     const text = await res.text();
     let data;
     try { data = text ? JSON.parse(text) : null; } catch (_) { data = { raw: text }; }
-    showResult(res.status, data);
+
+    if (!res.ok) {
+      showApiError(data, `HTTP ${res.status}`);
+      await loadCharges();
+      return;
+    }
+
+    const afterStatus = data?.charge?.status || null;
+    showResult(beforeStatus, afterStatus, chargeId, data);
     await loadCharges();
   } catch (err) {
-    showResult(null, null, 'Não foi possível falar com o servidor: ' + err.message);
+    $('resultStatus').textContent = 'Falha de rede';
+    $('resultError').textContent = 'Não foi possível falar com o servidor: ' + err.message;
+    $('result').textContent = '';
   } finally {
     setBusy(false);
+  }
+}
+
+function renderReconciliation(data) {
+  const total = Number(data?.gateway_charges) || 0;
+  const providerTotal = Number(data?.provider_transactions) || 0;
+  const divs = Array.isArray(data?.divergences) ? data.divergences : [];
+  const flagged = new Set(divs.filter((d) => d.type !== 'PROVIDER_WITHOUT_GATEWAY').map((d) => d.charge_id).filter(Boolean));
+  const matched = Math.max(0, total - flagged.size);
+  const list = divs.length ? `<ul class="rec-list">${divs.map((d) =>
+    `<li><code title="${esc(d.charge_id || '')}">${esc(shortId(d.charge_id || '—', 8))}</code> — <b>${esc(d.type)}</b>: ${esc(d.message || '')}</li>`
+  ).join('')}</ul>` : '<p class="muted">Sem divergências.</p>';
+
+  $('recSummary').innerHTML =
+    `<p><b>Total conferido:</b> ${total} cobrança(s) no gateway · ${providerTotal} transação(ões) no provedor.</p>` +
+    `<p><b>Quantas batem:</b> ${matched} de ${total}. <b>Divergências:</b> ${divs.length}.</p>` +
+    `<p class="muted">Gerado em ${esc(formatDate(data?.generated_at))}.</p>` + list;
+  $('rec').textContent = JSON.stringify(data, null, 2);
+}
+
+async function rec() {
+  $('recSummary').textContent = 'Carregando…';
+  $('rec').textContent = '';
+  try {
+    const res = await fetch('/reconciliation');
+    const data = await res.json();
+    renderReconciliation(data);
+  } catch (err) {
+    $('recSummary').innerHTML = `<p class="muted">Erro: ${esc(err.message)}</p>`;
+    $('rec').textContent = '';
   }
 }
 
@@ -194,6 +440,7 @@ $('chargeId').addEventListener('input', () => updateSelected());
 $('chargeId').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); updateSelected(); }
 });
+$('filterStatus').addEventListener('change', renderCharges);
 
 $('charges').addEventListener('click', (e) => {
   const row = e.target.closest('.charge-row');
@@ -215,18 +462,9 @@ $('supportLink').addEventListener('click', (e) => {
   if (!($('chargeId').value || '').trim()) e.preventDefault();
 });
 
-async function rec() {
-  const pre = $('rec');
-  pre.textContent = 'Carregando…';
-  try {
-    const res = await fetch('/reconciliation');
-    const data = await res.json();
-    pre.textContent = JSON.stringify(data, null, 2);
-  } catch (err) {
-    pre.textContent = 'Erro: ' + err.message;
-  }
-}
+$('recBtn').addEventListener('click', rec);
 
 loadCharges();
 </script>
-</body></html>
+</body>
+</html>
