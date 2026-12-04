@@ -6,7 +6,7 @@ const createChargeSchema = z.object({
   method: z.enum(['pix', 'card']),
   customer: z.object({
     name: z.string().trim().min(1).regex(/^[A-Za-zÀ-ÖØ-öø-ÿ\u00C0-\u024F\s]+$/u, 'Nome só pode conter letras e espaços.'),
-    email: z.string().trim().email().refine((v) => /^[^\s@]+@[^\s@]+\.com$/i.test(v), 'E-mail exige @ e domínio .com.'),
+    email: z.string().trim().email('E-mail inválido. Use um endereço como nome@dominio.com.br.'),
     document: z.string().trim().min(1).max(18)
   }).passthrough(),
   description: z.string().trim().max(200).optional()

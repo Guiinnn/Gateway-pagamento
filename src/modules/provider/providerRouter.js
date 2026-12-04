@@ -16,6 +16,13 @@ function createProviderRouter({ provider, repository, webhookService, config }) 
       const charge = repository.findById(parsed.data.chargeId);
       if (!charge) throw new AppError('Cobrança não encontrada.', 404, 'CHARGE_NOT_FOUND');
 
+      const ACTION_METHOD = { pay_pix: 'pix', pay_pix_silent: 'pix', approve_card: 'card', decline_card: 'card' };
+      const requiredMethod = ACTION_METHOD[parsed.data.action];
+      if (requiredMethod && charge.method !== requiredMethod) {
+        const nome = (m) => (m === 'pix' ? 'Pix' : 'Cartão');
+        throw new AppError(`A ação ${parsed.data.action} só vale para cobranças ${nome(requiredMethod)}; esta cobrança é ${nome(charge.method)}.`, 422, 'ACTION_METHOD_MISMATCH');
+      }
+
       const result = await provider.simulate(parsed.data.chargeId, parsed.data.action);
       let finalCharge = repository.findById(parsed.data.chargeId);
 

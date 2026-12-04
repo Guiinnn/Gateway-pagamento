@@ -10,7 +10,7 @@ const documentEl = document.getElementById('document');
 const descriptionCountEl = document.getElementById('description-count');
 
 const NAME_RE = /^[A-Za-zÀ-ÖØ-öø-ÿ\u00C0-\u024F\s]+$/u;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.com$/i;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/i;
 const MONEY_INPUT_RE = /[^\d.,]/g;
 
 const DOC_PLACEHOLDER = { CPF: '000.000.000-00', CNPJ: '00.000.000/0000-00', CNH: '00000000000' };
@@ -122,7 +122,7 @@ function validateForm() {
   if (!isValidName(nameEl.value)) { nameEl.setCustomValidity('Informe um nome com letras e espaços.'); ok = false; }
   else nameEl.setCustomValidity('');
 
-  if (!isValidEmail(emailEl.value)) { emailEl.setCustomValidity('E-mail inválido. Exige @ e domínio .com.'); ok = false; }
+  if (!isValidEmail(emailEl.value)) { emailEl.setCustomValidity('E-mail inválido. Use um endereço como nome@dominio.com.br.'); ok = false; }
   else emailEl.setCustomValidity('');
 
   const docType = documentTypeEl.value;
@@ -199,6 +199,28 @@ f.addEventListener('submit', async (e) => {
       body: JSON.stringify({ chargeId: c.charge.id, action: d.get('action') })
     })).json();
 
-    r.innerHTML = `<h2>${p.charge?.id || c.charge.id}</h2><p><b>Status:</b> ${p.charge?.status || c.charge.status}</p><p><b>Outcome:</b> ${p.outcome}</p><p><b>Idempotency-Key:</b> <code>${idem}</code></p><a class="button" href="/public/support.html?id=${encodeURIComponent(c.charge.id)}">Ver linha do tempo</a>`;
+    r.innerHTML = `<h2>${p.charge?.id || c.charge.id}</h2><p><b>Status:</b> <span class="status status-${p.charge?.status || c.charge.status}">${p.charge?.status || c.charge.status}</span></p><p><b>Outcome:</b> ${p.outcome}</p><p><b>Idempotency-Key:</b> <code>${idem}</code></p><a class="button" href="/public/support.html?id=${encodeURIComponent(c.charge.id)}">Ver linha do tempo</a>`;
   } catch (err) { r.textContent = 'Erro: ' + err.message; }
 });
+
+// A simulação precisa combinar com o método: Pix só mostra ações de Pix, cartão só ações de cartão.
+(function syncSimulationOptions() {
+  const methodEl = f.elements.method;
+  const actionEl = f.elements.action;
+  if (!methodEl || !actionEl) return;
+  function sync() {
+    const method = methodEl.value;
+    let firstValid = null;
+    Array.from(actionEl.options).forEach((o) => {
+      const only = o.dataset.method;
+      const ok = !only || only === method;
+      o.hidden = !ok;
+      o.disabled = !ok;
+      if (ok && !firstValid) firstValid = o;
+    });
+    const current = actionEl.selectedOptions[0];
+    if ((!current || current.disabled) && firstValid) actionEl.value = firstValid.value;
+  }
+  methodEl.addEventListener('change', sync);
+  sync();
+})();

@@ -5,26 +5,31 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AmploPay · Suporte</title>
 <link rel="stylesheet" href="/styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%234f46e5'/%3E%3C/svg%3E">
 <style>
-.support-lists{display:grid;grid-template-columns:1fr;gap:1rem}
-.filters{display:flex;flex-wrap:wrap;gap:.8rem;align-items:end;margin:.5rem 0 1rem}
+.filters{display:flex;flex-wrap:wrap;gap:.8rem;align-items:end}
 .filters label{flex:1 1 12rem;margin:0}
-.filters select{width:100%}
-.attention-list{display:flex;flex-direction:column;gap:.5rem;margin-top:.5rem}
-.attention-item{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;border:1px solid #e2e8f0;border-radius:8px;padding:.55rem .7rem;background:#fffbeb}
-.attention-item .grow{flex:1 1 12rem}
-.ver-mais{margin-top:.5rem}
+.ver-mais{margin-top:.6rem}
+#listbox h2{margin-top:.2rem}
+#withdrawalsSection{margin-top:1.4rem;padding-top:1rem;border-top:1px dashed var(--border)}
 </style>
 </head>
 <body>
-<header class="topbar"><b>AmploPay <span class="badge">Simulador</span></b><nav><a href="/public/checkout.html">Checkout</a><a href="/public/producer.html">Vendedor</a><a href="/public/support.html">Suporte</a><a href="/public/provider.html">Provedor</a></nav></header>
+<header class="topbar"><b>AmploPay <span class="badge">Simulador</span></b><nav aria-label="Telas do simulador"><a href="/public/checkout.html">Checkout</a><a href="/public/producer.html">Vendedor</a><a href="/public/support.html" aria-current="page">Suporte</a><a href="/public/provider.html">Provedor</a></nav></header>
 <main class="container wide">
-<h1>Tela de suporte</h1>
-<p class="muted">Linha do tempo completa: eventos, tentativas, lançamentos, divergências, reenvio. Busque por cobrança (<code>chg_...</code>) ou saque (<code>wth_...</code>).</p>
+<div class="page-head"><h1>Tela de suporte</h1><p>Busque uma cobrança (<code>chg_…</code>) ou um saque (<code>wth_…</code>) pelo ID completo ou pelo final do ID. Veja eventos, webhooks, lançamentos, divergências e a linha do tempo.</p></div>
 
-<div class="card"><input id="q" placeholder="ID completo ou final do ID (ex.: chg_… ou 1399429b)" style="flex:1"><button id="go">Buscar</button><button id="list" class="secondary">Listar</button></div>
+<div class="card searchbar"><input id="q" placeholder="ID completo ou final do ID (ex.: chg_… ou 1399429b)" aria-label="ID da cobrança ou do saque" autocomplete="off"><button id="go">Buscar</button><button id="list" class="secondary">Listar</button></div>
 <div id="error" class="card" hidden></div>
 <div id="multiple" class="card" hidden></div>
+
+<section id="d" hidden>
+  <div class="card" id="sum"></div>
+  <div class="card"><h2>Divergências</h2><div id="div"></div></div>
+  <div class="card" id="whCard"><h2>Webhooks</h2><div id="wh"></div></div>
+  <div class="card"><h2>Lançamentos</h2><div id="led"></div></div>
+  <div class="card"><h2>Linha do tempo</h2><div id="tl" class="timeline"></div></div>
+</section>
 
 <section id="attention" class="card" aria-label="Precisam de atenção">
   <h2>Precisam de atenção</h2>
@@ -57,13 +62,6 @@
   </div>
 </section>
 
-<section id="d" hidden>
-  <div class="card" id="sum"></div>
-  <div class="card"><h2>Divergências</h2><div id="div"></div></div>
-  <div class="card" id="whCard"><h2>Webhooks</h2><div id="wh"></div></div>
-  <div class="card"><h2>Lançamentos</h2><div id="led"></div></div>
-  <div class="card"><h2>Linha do tempo</h2><div id="tl" class="timeline"></div></div>
-</section>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -133,8 +131,25 @@ const LEDGER_TYPE_LABELS = {
   CREDIT_SALE: 'Venda',
   FEE: 'Taxa',
   WITHDRAWAL_RESERVE: 'Saque reservado',
-  WITHDRAWAL_RELEASED: 'Saque devolvido'
+  WITHDRAWAL_RELEASED: 'Saque devolvido',
+  RELEASE: 'Liberação de saldo'
 };
+
+function attemptsLabel(w) {
+  const max = Number(w.max_attempts) || 0;
+  let auto;
+  let manual;
+  if (Array.isArray(w.attempts)) {
+    manual = w.attempts.filter((a) => a.trigger_type === 'MANUAL').length;
+    auto = w.attempts.length - manual;
+  } else {
+    const n = Number(w.attempt_count) || 0;
+    auto = max ? Math.min(n, max) : n;
+    manual = max && n > max ? n - max : 0;
+  }
+  const extra = manual ? ' + ' + manual + (manual === 1 ? ' reenvio manual' : ' reenvios manuais') : '';
+  return auto + '/' + max + extra;
+}
 
 function typeLabel(type) {
   const key = String(type ?? '');
@@ -192,7 +207,7 @@ let listPromise = null;
 
 function copyButton(id) {
   const full = String(id ?? '');
-  return `<button type="button" class="secondary copy" style="font-size:.72rem;padding:.05rem .35rem;margin-left:.25rem" data-copy="${esc(full)}" title="Copiar ID completo">Copiar</button>`;
+  return `<button type="button" class="secondary copy copy-btn" data-copy="${esc(full)}" title="Copiar ID completo">Copiar</button>`;
 }
 
 async function copyId(id, btn) {
@@ -242,7 +257,7 @@ function renderCharges(items) {
       const id = String(c.id ?? '');
       return `<tr data-id="${esc(id)}" title="Abrir ${esc(id)}">` +
         `<td><a href="#" data-id="${esc(id)}" title="${esc(id)}">${esc(shortId(id, 8))}</a>${copyButton(id)}</td>` +
-        `<td>${esc(c.method || '—')}</td>` +
+        `<td>${esc(({ pix: 'Pix', card: 'Cartão' })[c.method] || c.method || '—')}</td>` +
         `<td class="money">${esc(formatCents(c.amount_cents))}</td>` +
         `<td>${statusBadge(c.status)}</td>` +
         `<td>${esc(formatDate(c.created_at))}</td>` +
@@ -399,9 +414,9 @@ function renderTimeline(entries, targetId) {
 function renderCharge(j) {
   const c = j.charge;
   $('whCard').hidden = false;
-  $('sum').innerHTML = `<h2>${esc(c.id)}${copyButton(c.id)} ${statusBadge(c.status)}</h2><p><b>Idempotency-Key:</b> <code>${esc(c.idempotency_key)}</code></p><p><b>Valor:</b> <span class="money">${esc(formatCents(c.amount_cents))}</span> · ${esc(c.method)}</p><p><b>Provedor:</b> ${esc(c.provider_ref || '—')} (${esc(c.provider_status || j.provider?.status || '—')})</p><p><b>Erro:</b> ${esc(c.error_message || '—')}</p>` + (j.is_uncertain ? `<button type="button" data-recon="${esc(c.id)}">UNKNOWN: consultar provedor e resolver</button>` : '');
+  $('sum').innerHTML = `<h2>${esc(c.id)}${copyButton(c.id)} ${statusBadge(c.status)}</h2><p><b>Idempotency-Key:</b> <code>${esc(c.idempotency_key)}</code></p><p><b>Valor:</b> <span class="money">${esc(formatCents(c.amount_cents))}</span> · ${esc(({ pix: 'Pix', card: 'Cartão' })[c.method] || c.method)}</p><p><b>Provedor:</b> ${esc(c.provider_ref || '—')} (${esc(c.provider_status || j.provider?.status || '—')})</p><p><b>Erro:</b> ${esc(c.error_message || '—')}</p>` + (j.is_uncertain ? `<button type="button" data-recon="${esc(c.id)}">UNKNOWN: consultar provedor e resolver</button>` : '');
   $('div').innerHTML = (j.divergences || []).map((d) => `<div>⚠ ${esc(d.type)}: ${esc(d.message)}</div>`).join('') || 'Sem divergências.';
-  $('wh').innerHTML = (j.webhooks || []).map((w) => `<div class="webhook"><b>${esc(w.event_type)}</b> ${statusBadge(w.status)} ${esc(w.attempt_count)}/${esc(w.max_attempts)}<br><small>${esc(w.target_url)}<br>X-Signature=${esc((w.signature || '').slice(0, 16))}…</small>${(w.attempts || []).map((a) => `<div class="muted">#${esc(a.attempt_number)} HTTP ${esc(a.http_status ?? '—')} ${esc(a.outcome)} ${esc(a.redirect_location || '')}</div>`).join('')}<button class="secondary" type="button" data-resend="${esc(w.id)}" data-charge="${esc(c.id)}">Reenviar manualmente</button></div>`).join('') || 'Nenhum webhook.';
+  $('wh').innerHTML = (j.webhooks || []).map((w) => `<div class="webhook"><b>${esc(w.event_type)}</b> ${statusBadge(w.status)} ${esc(attemptsLabel(w))}<br><small>${esc(w.target_url)}<br>X-Signature=${esc((w.signature || '').slice(0, 16))}…</small>${(w.attempts || []).map((a) => `<div class="muted">${a.trigger_type === 'MANUAL' ? 'Reenvio manual' : '#' + esc(a.attempt_number)} HTTP ${esc(a.http_status ?? '—')} ${esc(a.outcome)} ${esc(a.redirect_location || '')}</div>`).join('')}<button class="secondary" type="button" data-resend="${esc(w.id)}" data-charge="${esc(c.id)}">Reenviar manualmente</button></div>`).join('') || 'Nenhum webhook.';
   renderLedger(j.ledger || [], 'led');
   renderTimeline(j.timeline || [], 'tl');
 }
@@ -466,6 +481,7 @@ async function resolveId(texto, partial = true) {
       $('d').hidden = false;
       $('q').value = id;
       if (json.withdrawal) renderWithdrawal(json); else renderCharge(json);
+      try { $('d').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {}
       return;
     }
 

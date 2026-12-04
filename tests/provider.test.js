@@ -84,3 +84,17 @@ test('provider event dedupe: aviso repetido não duplica', async (t) => {
   assert.equal(ledgerCount1, ledgerCount2);
   assert.equal(app.locals.db.prepare('SELECT status FROM charges WHERE id=?').get(id).status, 'PAID');
 });
+
+test('ação de Pix em cobrança de cartão (e vice-versa) -> 422 e a cobrança continua PENDING', async (t) => {
+  const { server, id } = await create(t, 'k-mismatch', { method: 'card' });
+  const r = await api(server, 'POST', '/provider/simulate', { chargeId: id, action: 'pay_pix' });
+  assert.equal(r.status, 422);
+  assert.equal(r.json.error.code, 'ACTION_METHOD_MISMATCH');
+  const c = await api(server, 'GET', `/charges/${id}`);
+  assert.equal(c.json.charge.status, 'PENDING');
+
+  const pix = await create(t, 'k-mismatch-2', { method: 'pix' });
+  const r2 = await api(pix.server, 'POST', '/provider/simulate', { chargeId: pix.id, action: 'approve_card' });
+  assert.equal(r2.status, 422);
+  assert.equal(r2.json.error.code, 'ACTION_METHOD_MISMATCH');
+});

@@ -43,3 +43,19 @@ test('POST /charges requires Idempotency-Key + zod; GET /charges/:id; persistenc
 
   assert.ok(port > 0);
 });
+
+test('POST /charges aceita e-mail com domínio .com.br/.edu.br e recusa e-mail sem domínio completo', async (t) => {
+  const app = buildApp();
+  const server = await listen(app);
+  t.after(() => { server.close(); app.locals.db.close(); });
+  const comprador = (email) => ({ name: 'Maria Souza', email, document: '529.982.247-25' });
+
+  const ok1 = await api(server, 'POST', '/charges', validCharge({ customer: comprador('maria@empresa.com.br') }), { 'Idempotency-Key': 'k-mail-1' });
+  assert.equal(ok1.status, 201);
+  const ok2 = await api(server, 'POST', '/charges', validCharge({ customer: comprador('maria@ifsudestemg.edu.br') }), { 'Idempotency-Key': 'k-mail-2' });
+  assert.equal(ok2.status, 201);
+
+  const bad = await api(server, 'POST', '/charges', validCharge({ customer: comprador('maria@dominio') }), { 'Idempotency-Key': 'k-mail-3' });
+  assert.equal(bad.status, 422);
+});
+

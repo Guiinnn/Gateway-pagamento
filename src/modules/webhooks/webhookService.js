@@ -112,7 +112,7 @@ class WebhookService {
     if (delivery.charge_id) {
       logEvent(this.db, {
         entityType: 'charge', entityId: delivery.charge_id, eventType: outcome === 'SUCCESS' ? 'webhook.attempt.success' : 'webhook.attempt.failed',
-        actor: 'gateway', summary: `Webhook tentativa ${attemptNumber}/${delivery.max_attempts} ${outcome}${httpStatus !== null ? ` HTTP ${httpStatus}` : ''}`,
+        actor: 'gateway', summary: `${triggerType === 'MANUAL' ? `Webhook reenvio manual (envio nº ${attemptNumber})` : `Webhook tentativa ${attemptNumber}/${delivery.max_attempts}`} ${outcome}${httpStatus !== null ? ` HTTP ${httpStatus}` : ''}`,
         metadata: { event_id: delivery.event_id, attempt_number: attemptNumber, trigger_type: triggerType, http_status: httpStatus, outcome, redirect_location: redirectLocation }
       });
     }
